@@ -1,20 +1,30 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback } from 'react';
 import { 
   X, 
   Search, 
   Calendar as CalendarIcon, 
   Clock, 
   User, 
-  Phone, 
   Plus, 
-  Trash2, 
   CheckCircle2,
   ChevronRight,
   Package
 } from 'lucide-react';
-import { MOCK_PRODUCTS, MOCK_INVENTORY } from '../services/mockData';
+import { MOCK_PRODUCTS, addOrder } from '../services/mockData';
 import { formatCurrency, cn } from '../lib/utils';
 import { format, addDays } from 'date-fns';
+import { Product, RentalOrder } from '../types';
+
+const generateRandomId = () => {
+  const randomArray = new Uint32Array(1);
+  window.crypto.getRandomValues(randomArray);
+  return 1000 + (randomArray[0] % 9000);
+};
+
+const generateUUID = () => {
+  if (window.crypto.randomUUID) return window.crypto.randomUUID();
+  return Date.now().toString(36) + Math.random().toString(36).substring(2);
+};
 
 interface RentalCreateModalProps {
   isOpen: boolean;
@@ -30,40 +40,84 @@ export const RentalCreateModal: React.FC<RentalCreateModalProps> = ({ isOpen, on
     pickup: format(new Date(), 'yyyy-MM-dd'),
     return: format(addDays(new Date(), 1), 'yyyy-MM-dd')
   });
-  const [selectedItems, setSelectedItems] = useState<any[]>([]);
+  const [notes, setNotes] = useState('');
+  const [selectedItems, setSelectedItems] = useState<(Product & { instanceId: string })[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
 
-  if (!isOpen) return null;
-
-  const filteredProducts = MOCK_PRODUCTS.filter(p => 
-    p.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
-    p.id.toLowerCase().includes(searchQuery.toLowerCase())
-  );
-
-  const addItem = (product: any) => {
-    // In a real app, we would check inventory availability here
+  const addItem = useCallback((product: Product) => {
     const newItem = {
       ...product,
-      instanceId: Math.random().toString(36).substr(2, 9),
+      instanceId: generateUUID(),
       color: product.colors[0],
       size: product.sizes[0]
     };
-    setSelectedItems([...selectedItems, newItem]);
-  };
+    setSelectedItems(prev => [...prev, newItem]);
+  }, []);
 
   const removeItem = (instanceId: string) => {
     setSelectedItems(selectedItems.filter(item => item.instanceId !== instanceId));
   };
 
-  const totalRental = selectedItems.reduce((sum, item) => sum + item.rentalPrice, 0);
-  const totalDeposit = selectedItems.reduce((sum, item) => sum + item.deposit, 0);
+  const updateItem = (instanceId: string, field: string, value: string | number) => {
+    setSelectedItems(selectedItems.map(item => 
+      item.instanceId === instanceId ? { ...item, [field]: value } : item
+    ));
+  };
+
+  if (!isOpen) return null;
+
+  const filteredProducts = MOCK_PRODUCTS.filter(p => 
+    !p.deletedAt && (
+      p.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
+      p.id.toLowerCase().includes(searchQuery.toLowerCase())
+    )
+  );
+
+  const totalRental = selectedItems.reduce((sum, item) => sum + Number(item.rentalPrice || 0), 0);
+  const totalDeposit = selectedItems.reduce((sum, item) => sum + Number(item.deposit || 0), 0);
 
   const handleComplete = () => {
+    const randomId = generateRandomId();
+    const customerRandomId = generateUUID();
+
+    // Construct new order
+    const newOrder: RentalOrder = {
+      id: `DH${randomId}`,
+      customerId: customerRandomId,
+      customerName: customer.name,
+      customerPhone: customer.phone,
+      type: rentalType,
+      orderDate: new Date().toISOString().split('T')[0],
+      pickupDate: dates.pickup,
+      returnDate: dates.return,
+      rentalTotal: totalRental,
+      depositTotal: totalDeposit,
+      overdueFee: 0,
+      damageFee: 0,
+      grandTotal: totalRental + totalDeposit,
+      status: rentalType === 'Lấy ngay' ? 'Đã giao đồ' : 'Đã xác nhận',
+      paymentStatus: 'Chưa thanh toán',
+      staffName: 'Nhà Mị',
+      notes: notes,
+      items: selectedItems.map(item => ({
+        id: item.id,
+        name: item.name,
+        color: item.color,
+        size: item.size,
+        rentalPrice: item.rentalPrice,
+        deposit: item.deposit,
+        image: item.images[0]
+      }))
+    };
+
+    addOrder(newOrder);
+
     // Simulate saving
     onClose();
     setStep(1);
     setSelectedItems([]);
     setCustomer({ name: '', phone: '' });
+    setNotes('');
   };
 
   return (
@@ -286,6 +340,32 @@ export const RentalCreateModal: React.FC<RentalCreateModalProps> = ({ isOpen, on
                                     {item.sizes.map((s: string) => <option key={s}>{s}</option>)}
                                   </select>
                                 </div>
+                                <div className="grid grid-cols-2 gap-2 mt-2">
+                                  <div className="space-y-0.5">
+                                    <label className="text-[8px] font-bold text-slate-400 uppercase">Tiền thuê</label>
+                                    <div className="relative">
+                                      <input 
+                                        type="number" 
+                                        value={item.rentalPrice}
+                                        onChange={(e) => updateItem(item.instanceId, 'rentalPrice', parseInt(e.target.value) || 0)}
+                                        className="w-full pl-1.5 pr-4 py-1 bg-white border-none rounded text-[10px] font-bold text-pink-600 focus:ring-1 focus:ring-pink-500"
+                                      />
+                                      <span className="absolute right-1 top-1/2 -translate-y-1/2 text-[8px] text-slate-400">đ</span>
+                                    </div>
+                                  </div>
+                                  <div className="space-y-0.5">
+                                    <label className="text-[8px] font-bold text-slate-400 uppercase">Tiền cọc</label>
+                                    <div className="relative">
+                                      <input 
+                                        type="number" 
+                                        value={item.deposit}
+                                        onChange={(e) => updateItem(item.instanceId, 'deposit', parseInt(e.target.value) || 0)}
+                                        className="w-full pl-1.5 pr-4 py-1 bg-white border-none rounded text-[10px] font-bold text-slate-900 focus:ring-1 focus:ring-pink-500"
+                                      />
+                                      <span className="absolute right-1 top-1/2 -translate-y-1/2 text-[8px] text-slate-400">đ</span>
+                                    </div>
+                                  </div>
+                                </div>
                               </div>
                             </div>
                           </div>
@@ -333,11 +413,33 @@ export const RentalCreateModal: React.FC<RentalCreateModalProps> = ({ isOpen, on
                     <div className="space-y-2">
                       {selectedItems.map(item => (
                         <div key={item.instanceId} className="flex items-center justify-between text-xs">
-                          <span className="text-slate-600 truncate mr-4">{item.name} ({item.color}, {item.size})</span>
-                          <span className="font-bold text-slate-900">{formatCurrency(item.rentalPrice)}</span>
+                          <div className="flex flex-col">
+                            <span className="text-slate-600 truncate mr-4">{item.name}</span>
+                            <span className="text-[10px] text-slate-400">{item.color}, {item.size}</span>
+                          </div>
+                          <div className="flex items-center gap-4">
+                            <div className="text-right">
+                              <p className="text-[8px] text-slate-400 uppercase">Thuê</p>
+                              <span className="font-bold text-slate-900">{formatCurrency(item.rentalPrice)}</span>
+                            </div>
+                            <div className="text-right">
+                              <p className="text-[8px] text-slate-400 uppercase">Cọc</p>
+                              <span className="font-bold text-slate-900">{formatCurrency(item.deposit)}</span>
+                            </div>
+                          </div>
                         </div>
                       ))}
                     </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <label className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Ghi chú đơn hàng</label>
+                    <textarea 
+                      value={notes}
+                      onChange={(e) => setNotes(e.target.value)}
+                      placeholder="Nhập ghi chú cho đơn hàng này..."
+                      className="w-full px-4 py-3 bg-white border border-slate-100 rounded-xl text-xs focus:ring-2 focus:ring-pink-500 min-h-[80px]"
+                    />
                   </div>
 
                   <div className="pt-4 border-t border-slate-200 space-y-2">

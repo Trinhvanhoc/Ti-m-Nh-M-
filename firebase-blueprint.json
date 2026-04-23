@@ -1,0 +1,162 @@
+{
+  "entities": {
+    "Category": {
+      "title": "Category",
+      "description": "Product categories for categorization",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "group": { "type": "string", "enum": ["Trang phục", "Phụ kiện"] },
+        "subCategory": { "type": "string" },
+        "description": { "type": "string" },
+        "status": { "type": "string", "enum": ["Hoạt động", "Ẩn"] }
+      },
+      "required": ["id", "name", "status"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Master product model design",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "categoryId": { "type": "string" },
+        "gender": { "type": "string", "enum": ["Nam", "Nữ", "Unisex"] },
+        "colors": { "type": "array", "items": { "type": "string" } },
+        "sizes": { "type": "array", "items": { "type": "string" } },
+        "rentalPrice": { "type": "number" },
+        "salePrice": { "type": "number" },
+        "deposit": { "type": "number" },
+        "images": { "type": "array", "items": { "type": "string" } },
+        "description": { "type": "string" },
+        "type": { "type": "string", "enum": ["Thuê lẻ", "Thuê combo", "Cả hai"] },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "isHot": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["Đang kinh doanh", "Ngừng kinh doanh", "Thanh lý"] }
+      },
+      "required": ["id", "name", "categoryId", "gender", "rentalPrice", "deposit", "type", "status"]
+    },
+    "InventoryItem": {
+      "title": "InventoryItem",
+      "description": "Individual physical unit of a product",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "productId": { "type": "string" },
+        "color": { "type": "string" },
+        "size": { "type": "string" },
+        "sku": { "type": "string" },
+        "status": { "type": "string" },
+        "quality": { "type": "string", "enum": ["Mới", "Tốt", "Trung bình", "Cũ", "Hỏng"] },
+        "location": { "type": "string" },
+        "rentalCount": { "type": "number" },
+        "quantity": { "type": "number" }
+      },
+      "required": ["id", "productId", "color", "size", "sku", "status", "quality", "rentalCount", "quantity"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Customer information",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "phone": { "type": "string" },
+        "email": { "type": "string" },
+        "address": { "type": "string" },
+        "idCard": { "type": "string" },
+        "totalRentals": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "phone", "totalRentals", "createdAt"]
+    },
+    "RentalOrder": {
+      "title": "RentalOrder",
+      "description": "Rental transaction details",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "customerId": { "type": "string" },
+        "customerName": { "type": "string" },
+        "customerPhone": { "type": "string" },
+        "type": { "type": "string", "enum": ["Lấy ngay", "Đặt trước"] },
+        "orderDate": { "type": "string", "format": "date" },
+        "pickupDate": { "type": "string", "format": "date" },
+        "returnDate": { "type": "string", "format": "date" },
+        "actualReturnDate": { "type": "string", "format": "date" },
+        "rentalTotal": { "type": "number" },
+        "depositTotal": { "type": "number" },
+        "overdueFee": { "type": "number" },
+        "damageFee": { "type": "number" },
+        "grandTotal": { "type": "number" },
+        "status": { "type": "string" },
+        "paymentStatus": { "type": "string" },
+        "returnStatus": { "type": "string" },
+        "staffName": { "type": "string" },
+        "notes": { "type": "string" },
+        "items": { "type": "array", "items": { "type": "object" } }
+      },
+      "required": ["id", "customerId", "customerName", "customerPhone", "type", "orderDate", "pickupDate", "returnDate", "rentalTotal", "depositTotal", "grandTotal", "status", "paymentStatus", "staffName"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Financial transaction record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "orderId": { "type": "string" },
+        "type": { "type": "string" },
+        "amount": { "type": "number" },
+        "method": { "type": "string" },
+        "category": { "type": "string" },
+        "description": { "type": "string" },
+        "date": { "type": "string", "format": "date-time" },
+        "status": { "type": "string" }
+      },
+      "required": ["id", "type", "amount", "method", "category", "date", "status"]
+    },
+    "User": {
+      "title": "User",
+      "description": "User profile and role",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "role": { "type": "string", "enum": ["admin", "staff"] },
+        "name": { "type": "string" }
+      },
+      "required": ["uid", "email", "role"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User profiles and roles"
+    },
+    "/categories/{categoryId}": {
+      "schema": "Category",
+      "description": "Collection of product categories"
+    },
+    "/products/{productId}": {
+      "schema": "Product",
+      "description": "Master list of product models"
+    },
+    "/inventory/{itemId}": {
+      "schema": "InventoryItem",
+      "description": "Physical inventory items"
+    },
+    "/customers/{customerId}": {
+      "schema": "Customer",
+      "description": "Customer database"
+    },
+    "/orders/{orderId}": {
+      "schema": "RentalOrder",
+      "description": "Rental orders list"
+    },
+    "/transactions/{transactionId}": {
+      "schema": "Transaction",
+      "description": "Financial records"
+    }
+  }
+}

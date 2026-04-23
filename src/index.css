@@ -26,3 +26,19 @@
     transform: translateY(0);
   }
 }
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+  body {
+    background-color: white !important;
+  }
+}
+
+.print-only {
+  display: none;
+}

@@ -1,20 +1,37 @@
 import React, { useState } from 'react';
-import { Search, Filter, Plus, MoreVertical, Eye, Edit2, Trash2, RotateCcw } from 'lucide-react';
+import { Search, Filter, Plus, Eye, Edit2, Trash2, RotateCcw } from 'lucide-react';
 import { StatusBadge } from '../components/StatusBadge';
 import { MOCK_ORDERS } from '../services/mockData';
 import { formatCurrency, cn } from '../lib/utils';
 import { RentalCreateModal } from '../components/RentalCreateModal';
 import { RentalReturnModal } from '../components/RentalReturnModal';
 import { RentalOrder } from '../types';
+import { RentalDetailModal } from '../components/RentalDetailModal';
+import { Printer, MessageSquare, Smartphone } from 'lucide-react';
+import { sendZaloBill, sendSMS } from '../services/messagingService';
 
 export const RentalList: React.FC = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isReturnModalOpen, setIsReturnModalOpen] = useState(false);
+  const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState<RentalOrder | null>(null);
 
   const handleReturnClick = (order: RentalOrder) => {
     setSelectedOrder(order);
     setIsReturnModalOpen(true);
+  };
+
+  const handleDetailClick = (order: RentalOrder) => {
+    setSelectedOrder(order);
+    setIsDetailModalOpen(true);
+  };
+
+  const handlePrintClick = (order: RentalOrder) => {
+    setSelectedOrder(order);
+    // We could either open the modal and trigger print, or just trigger print if we had a global print state.
+    // For now, let's open details and the user can click print there, or we can automate it.
+    setIsDetailModalOpen(true);
+    // Small delay to ensure modal is rendered if we wanted to auto-trigger
   };
 
   const handleReturnSuccess = (orderId: string) => {
@@ -125,7 +142,32 @@ export const RentalList: React.FC = () => {
                           <RotateCcw size={16} />
                         </button>
                       )}
-                      <button className="p-2 text-slate-400 hover:text-pink-600 hover:bg-pink-50 rounded-lg transition-all" title="Xem chi tiết">
+                      <button 
+                        onClick={() => handlePrintClick(order)}
+                        className="p-2 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-all" 
+                        title="In hóa đơn"
+                      >
+                        <Printer size={16} />
+                      </button>
+                      <button 
+                        onClick={() => sendZaloBill(order)}
+                        className="p-2 text-slate-400 hover:text-blue-500 hover:bg-blue-50 rounded-lg transition-all" 
+                        title="Gửi Zalo"
+                      >
+                        <MessageSquare size={16} />
+                      </button>
+                      <button 
+                        onClick={() => sendSMS(order, 'bill')}
+                        className="p-2 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-all" 
+                        title="Gửi SMS"
+                      >
+                        <Smartphone size={16} />
+                      </button>
+                      <button 
+                        onClick={() => handleDetailClick(order)}
+                        className="p-2 text-slate-400 hover:text-pink-600 hover:bg-pink-50 rounded-lg transition-all" 
+                        title="Xem chi tiết"
+                      >
                         <Eye size={16} />
                       </button>
                       <button className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all" title="Chỉnh sửa">
@@ -160,6 +202,12 @@ export const RentalList: React.FC = () => {
         onClose={() => setIsReturnModalOpen(false)}
         order={selectedOrder}
         onSuccess={handleReturnSuccess}
+      />
+
+      <RentalDetailModal 
+        isOpen={isDetailModalOpen}
+        onClose={() => setIsDetailModalOpen(false)}
+        order={selectedOrder}
       />
     </div>
   );

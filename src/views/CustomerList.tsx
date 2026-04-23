@@ -6,20 +6,19 @@ import {
   Phone, 
   Mail, 
   Calendar, 
-  ShoppingBag, 
-  MoreVertical, 
   Edit2, 
   Trash2, 
-  ExternalLink,
   ChevronRight,
   Filter,
   CheckCircle2,
   Loader2,
-  QrCode
+  QrCode,
+  MessageSquare,
+  MessageCircle
 } from 'lucide-react';
 import { MOCK_CUSTOMERS } from '../services/mockData';
-import { cn } from '../lib/utils';
 import { QRScanner } from '../components/QRScanner';
+import { openZaloChat } from '../services/messagingService';
 
 export const CustomerList: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
@@ -29,11 +28,15 @@ export const CustomerList: React.FC = () => {
   const [newCustomer, setNewCustomer] = useState({ name: '', phone: '', email: '' });
   const [showScanner, setShowScanner] = useState(false);
 
-  const filteredCustomers = MOCK_CUSTOMERS.filter(c => 
-    c.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
-    c.phone.includes(searchQuery) ||
-    c.id.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const removeDiacritics = (str: string) => str.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const cleanPhone = (phone: string) => phone.replace(/[^0-9]/g, '');
+
+  const filteredCustomers = MOCK_CUSTOMERS.filter(c => {
+    const q = removeDiacritics(searchQuery);
+    return removeDiacritics(c.name).includes(q) || 
+           cleanPhone(c.phone).includes(cleanPhone(searchQuery)) ||
+           removeDiacritics(c.id).includes(q);
+  });
 
   const handleScanSuccess = (decodedText: string) => {
     setSearchQuery(decodedText);
@@ -195,6 +198,20 @@ export const CustomerList: React.FC = () => {
                   </td>
                   <td className="px-6 py-4 text-right">
                     <div className="flex items-center justify-end gap-2">
+                      <button 
+                        onClick={() => openZaloChat(customer.phone)}
+                        className="p-2 text-slate-400 hover:text-blue-500 hover:bg-blue-50 rounded-lg transition-all" 
+                        title="Zalo"
+                      >
+                        <MessageSquare size={16} />
+                      </button>
+                      <button 
+                        onClick={() => window.location.href = `sms:${customer.phone}`}
+                        className="p-2 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-all" 
+                        title="SMS"
+                      >
+                        <MessageCircle size={16} />
+                      </button>
                       <button className="p-2 text-slate-400 hover:text-pink-600 hover:bg-pink-50 rounded-lg transition-all">
                         <Edit2 size={16} />
                       </button>

@@ -5,15 +5,12 @@ import {
   ChevronRight, 
   Clock, 
   Plus, 
-  Search,
-  Filter,
-  MoreVertical,
-  User,
+  User, 
   Package
 } from 'lucide-react';
 import { format, startOfMonth, endOfMonth, startOfWeek, endOfWeek, eachDayOfInterval, isSameMonth, isSameDay, addMonths, subMonths } from 'date-fns';
 import { vi } from 'date-fns/locale';
-import { cn, formatCurrency } from '../lib/utils';
+import { cn } from '../lib/utils';
 import { MOCK_ORDERS } from '../services/mockData';
 import { StatusBadge } from '../components/StatusBadge';
 import { RentalCreateModal } from '../components/RentalCreateModal';

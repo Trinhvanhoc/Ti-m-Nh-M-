@@ -31,8 +31,8 @@ export const QRScanner: React.FC<QRScannerProps> = ({ onScanSuccess, onClose, ti
           });
         }
       },
-      (errorMessage) => {
-        // console.log(errorMessage);
+      () => {
+        // errorMessage is ignored
       }
     );
 
@@ -71,9 +71,43 @@ export const QRScanner: React.FC<QRScannerProps> = ({ onScanSuccess, onClose, ti
         </div>
         <div className="p-6">
           <div id="qr-reader" className="w-full overflow-hidden rounded-2xl border-2 border-slate-100"></div>
-          <div className="mt-6 text-center">
-            <p className="text-xs text-slate-500">
-              Hệ thống sẽ tự động nhận diện mã và đóng trình quét sau khi thành công.
+          
+          <div className="mt-6 space-y-4">
+            <div className="relative">
+              <div className="absolute inset-0 flex items-center" aria-hidden="true">
+                <div className="w-full border-t border-slate-200"></div>
+              </div>
+              <div className="relative flex justify-center text-xs uppercase">
+                <span className="bg-white px-2 text-slate-400 font-bold">Hoặc nhập mã nhanh</span>
+              </div>
+            </div>
+
+            <div className="flex gap-2">
+              <input 
+                type="text" 
+                placeholder="Nhập mã SKU (VD: ADCT-HONG-S-01)"
+                id="simulated-sku"
+                className="flex-1 px-4 py-2 bg-slate-50 border-none rounded-xl text-sm focus:ring-2 focus:ring-slate-900 transition-all"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    const val = (e.target as HTMLInputElement).value;
+                    if (val) onScanSuccess(val);
+                  }
+                }}
+              />
+              <button 
+                onClick={() => {
+                  const input = document.getElementById('simulated-sku') as HTMLInputElement;
+                  if (input.value) onScanSuccess(input.value);
+                }}
+                className="px-4 py-2 bg-slate-900 text-white rounded-xl text-xs font-bold hover:bg-slate-800 transition-all"
+              >
+                Xác nhận
+              </button>
+            </div>
+
+            <p className="text-[10px] text-slate-500 text-center leading-relaxed">
+              Trong môi trường xem trước, nếu camera không khả dụng, bạn có thể nhập mã SKU trực tiếp để giả lập quá trình quét mã QR.
             </p>
           </div>
         </div>

@@ -1,5 +1,5 @@
 {
   "name": "Tiệm Nhà Mị - Cho Thuê Trang Phục",
   "description": "Hệ thống quản lý cho thuê và bán váy, áo dài, trang phục biểu diễn, cổ phục, Việt phục.",
-  "requestFramePermissions": ["camera"]
+  "requestFramePermissions": ["camera", "clipboard-write", "clipboard-read"]
 }

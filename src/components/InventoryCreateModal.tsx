@@ -9,16 +9,15 @@ import {
   Maximize2, 
   ShieldCheck,
   CheckCircle2,
-  Loader2,
-  AlertCircle
+  Loader2
 } from 'lucide-react';
 import { MOCK_PRODUCTS } from '../services/mockData';
-import { cn } from '../lib/utils';
+import { InventoryItem } from '../types';
 
 interface InventoryCreateModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSuccess?: (data: any) => void;
+  onSuccess?: (data: { productId: string; sku: string; color: string; size: string; quality: string; status: string; location: string; notes: string }) => void;
 }
 
 export const InventoryCreateModal: React.FC<InventoryCreateModalProps> = ({ isOpen, onClose, onSuccess }) => {
@@ -31,6 +30,7 @@ export const InventoryCreateModal: React.FC<InventoryCreateModalProps> = ({ isOp
     size: '',
     quality: 'Mới',
     status: 'Sẵn sàng',
+    quantity: 1,
     location: '',
     notes: ''
   });
@@ -41,8 +41,47 @@ export const InventoryCreateModal: React.FC<InventoryCreateModalProps> = ({ isOp
     e.preventDefault();
     setIsLoading(true);
     
-    // Simulate API call
-    await new Promise(resolve => setTimeout(resolve, 1500));
+    // Check if exact SKU (productId, color, size) exists to prevent duplicates
+    const { MOCK_INVENTORY, updateInventoryItem, addInventoryItem } = await import('../services/mockData');
+    const existingSku = MOCK_INVENTORY.find(inv => 
+      inv.productId === formData.productId && 
+      inv.color.toLowerCase() === formData.color.toLowerCase() && 
+      inv.size.toLowerCase() === formData.size.toLowerCase()
+    );
+
+    if (existingSku) {
+      // Update quantity instead of creating a new record
+      const updatedSku = { 
+        ...existingSku, 
+        quantity: (existingSku.quantity || 1) + (Number(formData.quantity) || 1),
+        // Update SKU and location if provided
+        sku: formData.sku || existingSku.sku,
+        location: formData.location || existingSku.location
+      };
+      await updateInventoryItem(updatedSku);
+    } else {
+      // Auto-generate SKU if not provided
+      let finalSku = formData.sku;
+      if (!finalSku) {
+        const cleanColor = formData.color.substring(0,3).toUpperCase().replace(/\s/g, '');
+        const cleanSize = formData.size.toUpperCase().replace(/\s/g, '');
+        finalSku = `${formData.productId}-${cleanColor}-${cleanSize}`;
+      }
+
+      const newItem: InventoryItem = {
+        id: Math.random().toString(36).substr(2, 9),
+        productId: formData.productId,
+        color: formData.color,
+        size: formData.size,
+        sku: finalSku,
+        status: formData.status as InventoryItem['status'],
+        quality: formData.quality as InventoryItem['quality'],
+        location: formData.location,
+        rentalCount: 0,
+        quantity: Number(formData.quantity) || 1
+      };
+      await addInventoryItem(newItem);
+    }
     
     setIsLoading(false);
     setStep(2); // Show success step
@@ -172,19 +211,37 @@ export const InventoryCreateModal: React.FC<InventoryCreateModalProps> = ({ isOp
               </div>
             </div>
 
-            {/* Location */}
-            <div className="space-y-2">
-              <label className="text-xs font-black text-slate-400 uppercase tracking-widest flex items-center gap-2">
-                <Tag size={14} />
-                Vị trí trong kho
-              </label>
-              <input 
-                type="text"
-                placeholder="VD: Kệ A - Tầng 2"
-                value={formData.location}
-                onChange={(e) => setFormData({ ...formData, location: e.target.value })}
-                className="w-full px-4 py-3 bg-slate-50 border-none rounded-2xl text-sm focus:ring-2 focus:ring-pink-500 transition-all"
-              />
+            <div className="grid grid-cols-2 gap-4">
+              {/* Quantity */}
+              <div className="space-y-2">
+                <label className="text-xs font-black text-slate-400 uppercase tracking-widest flex items-center gap-2">
+                  <Plus size={14} />
+                  Số lượng nhập
+                </label>
+                <input 
+                  type="number"
+                  required
+                  min="1"
+                  value={formData.quantity}
+                  onChange={(e) => setFormData({ ...formData, quantity: parseInt(e.target.value) })}
+                  className="w-full px-4 py-3 bg-slate-50 border-none rounded-2xl text-sm focus:ring-2 focus:ring-pink-500 transition-all"
+                />
+              </div>
+
+              {/* Location */}
+              <div className="space-y-2">
+                <label className="text-xs font-black text-slate-400 uppercase tracking-widest flex items-center gap-2">
+                  <Tag size={14} />
+                  Vị trí trong kho
+                </label>
+                <input 
+                  type="text"
+                  placeholder="VD: Kệ A - Tầng 2"
+                  value={formData.location}
+                  onChange={(e) => setFormData({ ...formData, location: e.target.value })}
+                  className="w-full px-4 py-3 bg-slate-50 border-none rounded-2xl text-sm focus:ring-2 focus:ring-pink-500 transition-all"
+                />
+              </div>
             </div>
 
             {/* Notes */}

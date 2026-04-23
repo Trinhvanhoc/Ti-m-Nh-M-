@@ -8,6 +8,7 @@ export type PaymentStatus = 'Chưa thanh toán' | 'Đã cọc' | 'Đã thanh to�
 export interface Category {
   id: string;
   name: string;
+  group: 'Trang phục' | 'Phụ kiện';
   subCategory?: string;
   description?: string;
   status: 'Hoạt động' | 'Ẩn';
@@ -29,6 +30,7 @@ export interface Product {
   tags: string[];
   isHot: boolean;
   status: 'Đang kinh doanh' | 'Ngừng kinh doanh' | 'Thanh lý';
+  deletedAt?: string;
 }
 
 export interface InventoryItem {
@@ -41,6 +43,7 @@ export interface InventoryItem {
   quality: 'Mới' | 'Tốt' | 'Trung bình' | 'Cũ' | 'Hỏng';
   location?: string;
   rentalCount: number;
+  quantity: number;
 }
 
 export interface Customer {
@@ -52,6 +55,16 @@ export interface Customer {
   idCard?: string;
   totalRentals: number;
   createdAt: string;
+}
+
+export interface RentalOrderItem {
+  id: string;
+  name: string;
+  color: string;
+  size: string;
+  rentalPrice: number;
+  deposit: number;
+  image?: string;
 }
 
 export interface RentalOrder {
@@ -74,6 +87,7 @@ export interface RentalOrder {
   returnStatus?: 'Chưa trả' | 'Đã trả' | 'Trả có hư hỏng' | 'Trả bẩn';
   staffName: string;
   notes?: string;
+  items?: RentalOrderItem[];
 }
 
 export interface RentalDetail {
@@ -88,4 +102,23 @@ export interface RentalDetail {
   deposit: number;
   returnCondition?: string;
   extraFee: number;
+}
+
+export interface Transaction {
+  id: string;
+  orderId?: string;
+  type: 'Thu cọc' | 'Thu tiền thuê' | 'Thu phụ thu' | 'Hoàn cọc' | 'Chi phí khác';
+  amount: number;
+  method: 'Tiền mặt' | 'Chuyển khoản' | 'QR Ngân hàng';
+  category: 'Doanh thu thuê' | 'Tiền cọc' | 'Đền bù' | 'Chi phí';
+  description: string;
+  date: string;
+  status: 'Thành công' | 'Chờ thanh toán' | 'Thất bại' | 'Đã hoàn';
+}
+
+export interface BankSettings {
+  bankName: string;
+  accountNumber: string;
+  accountName: string;
+  transferNote?: string;
 }

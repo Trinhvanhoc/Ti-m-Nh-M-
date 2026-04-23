@@ -9,7 +9,9 @@ import {
   Settings,
   Calendar,
   AlertCircle,
-  Book
+  Book,
+  Sparkles,
+  Trash2
 } from 'lucide-react';
 import { cn } from '../lib/utils';
 
@@ -29,6 +31,7 @@ const MENU_GROUPS = [
     label: 'Sản phẩm & Kho',
     items: [
       { id: 'products', label: 'Sản phẩm', icon: Shirt },
+      { id: 'accessories', label: 'Phụ kiện', icon: Sparkles },
       { id: 'inventory', label: 'Kho hàng', icon: Package },
     ]
   },
@@ -52,6 +55,7 @@ const MENU_GROUPS = [
     label: 'Hệ thống',
     items: [
       { id: 'settings', label: 'Cài đặt', icon: Settings },
+      { id: 'trash', label: 'Thùng rác', icon: Trash2 },
     ]
   }
 ];

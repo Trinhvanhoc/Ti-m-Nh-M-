@@ -3,17 +3,18 @@ import {
   X, 
   Upload, 
   FileText, 
-  Image as ImageIcon, 
   Loader2, 
-  CheckCircle2, 
-  AlertCircle,
   Table as TableIcon,
   Sparkles,
   Save,
-  Trash2
+  Trash2,
+  AlertCircle,
+  Info,
+  CheckCircle2
 } from 'lucide-react';
 import { GoogleGenAI, Type } from "@google/genai";
-import { formatCurrency, cn } from '../lib/utils';
+import { MOCK_PRODUCTS, MOCK_INVENTORY } from '../services/mockData';
+import { cn } from '../lib/utils';
 
 interface ExtractedProduct {
   name: string;
@@ -143,25 +144,23 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
 
   const handleSave = () => {
     setIsSaving(true);
-    setTimeout(() => {
-      setIsSaving(false);
-      onSuccess?.(extractedData);
-      onClose();
-      // Reset state
-      setFile(null);
-      setPreviewUrl(null);
-      setExtractedData([]);
-    }, 1500);
+    setIsSaving(false);
+    onSuccess?.(extractedData);
+    onClose();
+    // Reset state
+    setFile(null);
+    setPreviewUrl(null);
+    setExtractedData([]);
   };
 
   const removeRow = (index: number) => {
     setExtractedData(prev => prev.filter((_, i) => i !== index));
   };
 
-  const updateRow = (index: number, field: keyof ExtractedProduct, value: any) => {
+  const updateRow = (index: number, field: keyof ExtractedProduct, value: string | number) => {
     setExtractedData(prev => {
       const newData = [...prev];
-      newData[index] = { ...newData[index], [field]: value };
+      newData[index] = { ...newData[index], [field]: value } as ExtractedProduct;
       return newData;
     });
   };
@@ -279,16 +278,40 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {extractedData.map((item, idx) => (
-                      <tr key={idx} className="hover:bg-slate-50/50 transition-colors">
-                        <td className="px-3 py-2">
-                          <input 
-                            type="text" 
-                            value={item.name}
-                            onChange={(e) => updateRow(idx, 'name', e.target.value)}
-                            className="w-full bg-transparent border-none p-0 text-sm font-bold text-slate-900 focus:ring-0"
-                          />
-                        </td>
+                    {extractedData.map((item, idx) => {
+                      const existingProduct = MOCK_PRODUCTS.find(p => p.name.toLowerCase() === item.name.toLowerCase() && !p.deletedAt);
+                      const isExistingSku = existingProduct && MOCK_INVENTORY.some(inv => 
+                        inv.productId === existingProduct.id && 
+                        inv.color.toLowerCase() === item.color.toLowerCase() && 
+                        inv.size.toLowerCase() === item.size.toLowerCase()
+                      );
+
+                      return (
+                        <tr key={idx} className="hover:bg-slate-50/50 transition-colors group">
+                          <td className="px-3 py-2">
+                            <div className="flex flex-col gap-0.5">
+                              <input 
+                                type="text" 
+                                value={item.name}
+                                onChange={(e) => updateRow(idx, 'name', e.target.value)}
+                                className="w-full bg-transparent border-none p-0 text-sm font-bold text-slate-900 focus:ring-0"
+                              />
+                              {existingProduct && (
+                                <div className="flex items-center gap-1">
+                                  <span className="text-[8px] font-bold px-1.5 py-0.5 bg-blue-50 text-blue-600 rounded flex items-center gap-0.5 whitespace-nowrap">
+                                    <Info size={8} />
+                                    Mẫu đã tồn tại
+                                  </span>
+                                  {isExistingSku && (
+                                    <span className="text-[8px] font-bold px-1.5 py-0.5 bg-emerald-50 text-emerald-600 rounded flex items-center gap-0.5 whitespace-nowrap">
+                                      <CheckCircle2 size={8} />
+                                      SKU cộng dồn SL
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          </td>
                         <td className="px-3 py-2">
                           <input 
                             type="text" 
@@ -339,8 +362,9 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
                           </button>
                         </td>
                       </tr>
-                    ))}
-                  </tbody>
+                    );
+                  })}
+                </tbody>
                 </table>
               ) : (
                 <div className="h-full flex flex-col items-center justify-center text-slate-400 gap-3">

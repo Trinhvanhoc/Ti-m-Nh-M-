@@ -1,23 +1,41 @@
-import React, { useState } from 'react';
-import { Search, Filter, Plus, Package, ArrowUpDown, History, AlertTriangle, QrCode, Sparkles } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Search, Plus, Package, ArrowUpDown, History, AlertTriangle, QrCode, Sparkles, Database } from 'lucide-react';
 import { StatusBadge } from '../components/StatusBadge';
-import { MOCK_INVENTORY } from '../services/mockData';
-import { cn } from '../lib/utils';
+import { MOCK_INVENTORY, DATA_CHANGE_EVENT, MOCK_CATEGORIES } from '../services/mockData';
 import { QRScanner } from '../components/QRScanner';
-import { BulkImportModal } from '../components/BulkImportModal';
+import { BulkImportModal, ExtractedProduct } from '../components/BulkImportModal';
 import { InventoryCreateModal } from '../components/InventoryCreateModal';
+import { ProductDetailModal } from '../components/ProductDetailModal';
+import { Product, InventoryItem } from '../types';
+import { MOCK_PRODUCTS } from '../services/mockData';
 
 export const InventoryList: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [showScanner, setShowScanner] = useState(false);
+  const [showScanSuccess, setShowScanSuccess] = useState(false);
   const [showBulkModal, setShowBulkModal] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
 
-  const readyCount = MOCK_INVENTORY.filter(item => item.status === 'Sẵn sàng').length;
-  const rentingCount = MOCK_INVENTORY.filter(item => item.status === 'Đang cho thuê').length;
-  const maintenanceCount = MOCK_INVENTORY.filter(item => item.status === 'Đang giặt' || item.status === 'Bảo trì').length;
+  useEffect(() => {
+    const handleDataChange = () => {
+      // Data updated globally
+    };
+    window.addEventListener(DATA_CHANGE_EVENT, handleDataChange);
+    return () => window.removeEventListener(DATA_CHANGE_EVENT, handleDataChange);
+  }, []);
 
-  const filteredInventory = MOCK_INVENTORY.filter(item => 
+  const activeInventory = MOCK_INVENTORY.filter(item => {
+    const product = MOCK_PRODUCTS.find(p => p.id === item.productId);
+    return product && !product.deletedAt;
+  });
+
+  const totalQuantity = activeInventory.reduce((acc, item) => acc + (item.quantity || 1), 0);
+  const readyCount = activeInventory.filter(item => item.status === 'Sẵn sàng').reduce((acc, item) => acc + (item.quantity || 1), 0);
+  const rentingCount = activeInventory.filter(item => item.status === 'Đang cho thuê').reduce((acc, item) => acc + (item.quantity || 1), 0);
+  const maintenanceCount = activeInventory.filter(item => item.status === 'Đang giặt' || item.status === 'Bảo trì').reduce((acc, item) => acc + (item.quantity || 1), 0);
+
+  const filteredInventory = activeInventory.filter(item => 
     item.sku.toLowerCase().includes(searchQuery.toLowerCase()) || 
     item.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
     item.productId.toLowerCase().includes(searchQuery.toLowerCase())
@@ -26,10 +44,25 @@ export const InventoryList: React.FC = () => {
   const handleScanSuccess = (decodedText: string) => {
     setSearchQuery(decodedText);
     setShowScanner(false);
+    setShowScanSuccess(true);
+    setTimeout(() => setShowScanSuccess(false), 3000);
   };
 
   return (
-    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
+    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 relative">
+      {/* Scan Success Toast */}
+      {showScanSuccess && (
+        <div className="fixed top-24 right-8 z-[110] bg-slate-900 text-white px-6 py-3 rounded-2xl shadow-xl flex items-center gap-3 animate-in slide-in-from-right-8 duration-300">
+          <div className="w-8 h-8 bg-emerald-500 rounded-full flex items-center justify-center">
+            <QrCode size={16} className="text-white" />
+          </div>
+          <div>
+            <p className="font-bold text-sm">Đã nhận diện mã!</p>
+            <p className="text-[10px] text-slate-400">Đang lọc danh sách theo mã: {searchQuery}</p>
+          </div>
+        </div>
+      )}
+
       {showScanner && (
         <QRScanner 
           onScanSuccess={handleScanSuccess} 
@@ -77,7 +110,16 @@ export const InventoryList: React.FC = () => {
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+        <div className="bg-white p-4 rounded-2xl border border-slate-100 shadow-sm flex items-center gap-4">
+          <div className="p-3 bg-pink-50 text-pink-600 rounded-xl">
+            <Database size={20} />
+          </div>
+          <div>
+            <p className="text-xs text-slate-500 font-medium">Tổng tồn kho</p>
+            <p className="text-xl font-bold text-slate-900">{totalQuantity}</p>
+          </div>
+        </div>
         <div className="bg-white p-4 rounded-2xl border border-slate-100 shadow-sm flex items-center gap-4">
           <div className="p-3 bg-emerald-50 text-emerald-600 rounded-xl">
             <Package size={20} />
@@ -142,21 +184,29 @@ export const InventoryList: React.FC = () => {
                 <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider">Mã kho (SKU)</th>
                 <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider">Sản phẩm</th>
                 <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider">Màu/Size</th>
-                <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider">Chất lượng</th>
-                <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider">Số lần thuê</th>
+                <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider text-center">Số lượng</th>
+                <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider text-center">Số lần thuê</th>
                 <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider">Trạng thái</th>
                 <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider text-right">Thao tác</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-50">
-              {filteredInventory.map((item) => (
+              {filteredInventory.length > 0 ? filteredInventory.map((item) => (
                 <tr key={item.id} className="hover:bg-slate-50/50 transition-colors group">
                   <td className="px-6 py-4">
                     <span className="text-sm font-bold text-slate-900">{item.sku}</span>
                     <div className="text-[10px] text-slate-400 mt-0.5">{item.id}</div>
                   </td>
                   <td className="px-6 py-4">
-                    <span className="text-sm font-medium text-slate-700">Sản phẩm: {item.productId}</span>
+                    <button 
+                      onClick={() => {
+                        const product = MOCK_PRODUCTS.find(p => p.id === item.productId);
+                        if (product) setSelectedProduct(product);
+                      }}
+                      className="text-sm font-medium text-slate-700 hover:text-pink-600 transition-colors text-left"
+                    >
+                      {MOCK_PRODUCTS.find(p => p.id === item.productId)?.name || item.productId}
+                    </button>
                   </td>
                   <td className="px-6 py-4">
                     <div className="flex items-center gap-2">
@@ -164,15 +214,10 @@ export const InventoryList: React.FC = () => {
                       <span className="text-xs font-bold px-2 py-0.5 bg-pink-50 rounded text-pink-600">{item.size}</span>
                     </div>
                   </td>
-                  <td className="px-6 py-4">
-                    <span className={cn(
-                      "text-xs font-medium",
-                      item.quality === 'Mới' ? "text-emerald-600" : "text-slate-600"
-                    )}>
-                      {item.quality}
-                    </span>
+                  <td className="px-6 py-4 text-center">
+                    <span className="text-sm font-black text-slate-900 leading-none px-3 py-1 bg-slate-100 rounded-lg">{item.quantity}</span>
                   </td>
-                  <td className="px-6 py-4">
+                  <td className="px-6 py-4 text-center">
                     <span className="text-sm font-bold text-slate-900">{item.rentalCount}</span>
                   </td>
                   <td className="px-6 py-4">
@@ -182,7 +227,15 @@ export const InventoryList: React.FC = () => {
                     <button className="text-xs text-pink-600 font-bold hover:underline">Cập nhật</button>
                   </td>
                 </tr>
-              ))}
+              )) : (
+                <tr>
+                  <td colSpan={7} className="px-6 py-20 text-center text-slate-400">
+                    <Package size={48} className="mx-auto mb-4 opacity-20" />
+                    <p className="text-lg font-bold text-slate-900">Kho hàng trống</p>
+                    <p className="text-sm">Vui lòng nhập kho mới hoặc sử dụng tính năng nhập hàng AI.</p>
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
@@ -191,9 +244,76 @@ export const InventoryList: React.FC = () => {
       <BulkImportModal 
         isOpen={showBulkModal} 
         onClose={() => setShowBulkModal(false)} 
-        onSuccess={(data) => {
-          console.log("Bulk import success:", data);
-          // In a real app, we would update the state or refetch data
+        onSuccess={async (extractedProducts: ExtractedProduct[]) => {
+          const { addInventoryItemsBulk, addProduct, updateInventoryItem } = await import('../services/mockData');
+          const inventoryToAdd: InventoryItem[] = [];
+
+          for (const item of extractedProducts) {
+            // Find existing product or create new one
+            let product = MOCK_PRODUCTS.find(p => p.name.toLowerCase() === item.name.toLowerCase());
+            
+            if (!product) {
+              const category = (MOCK_CATEGORIES.length > 0) 
+                ? (MOCK_CATEGORIES.find(c => c.name.toLowerCase() === item.category.toLowerCase()) || MOCK_CATEGORIES[0])
+                : { id: 'CAT001', name: 'Mặc định' };
+
+              const newProduct: Product = {
+                id: `P${Math.floor(Math.random() * 10000).toString().padStart(4, '0')}`,
+                name: item.name,
+                categoryId: category.id,
+                rentalPrice: item.rentalPrice,
+                deposit: item.deposit || Math.floor(item.rentalPrice * 1.5),
+                salePrice: item.salePrice || 0,
+                status: 'Đang kinh doanh',
+                images: ['https://images.unsplash.com/photo-1583337130417-3346a1be7dee?w=400&h=600&fit=crop'],
+                description: `Sản phẩm nhập khẩu AI từ ${item.category}`,
+                tags: [item.category, item.color],
+                isHot: false,
+                gender: 'Unisex',
+                colors: [item.color],
+                sizes: [item.size],
+                type: 'Thuê lẻ'
+              };
+              await addProduct(newProduct);
+              product = newProduct;
+            }
+
+            // Check if exact SKU (productId, color, size) exists to prevent duplicates
+            const existingSku = MOCK_INVENTORY.find(inv => 
+              inv.productId === product!.id && 
+              inv.color.toLowerCase() === item.color.toLowerCase() && 
+              inv.size.toLowerCase() === item.size.toLowerCase()
+            );
+
+            if (existingSku) {
+              // Update quantity instead of creating a new record
+              const updatedSku = { 
+                ...existingSku, 
+                quantity: (existingSku.quantity || 1) + (item.quantity || 1) 
+              };
+              await updateInventoryItem(updatedSku);
+            } else {
+              // Generate a clean, standardized SKU
+              const cleanColor = item.color.substring(0,3).toUpperCase().replace(/\s/g, '');
+              const cleanSize = item.size.toUpperCase().replace(/\s/g, '');
+              
+              inventoryToAdd.push({
+                id: Math.random().toString(36).substr(2, 9),
+                productId: product!.id,
+                sku: `${product!.id}-${cleanColor}-${cleanSize}`,
+                color: item.color,
+                size: item.size,
+                status: 'Sẵn sàng',
+                quality: 'Mới',
+                rentalCount: 0,
+                quantity: item.quantity || 1
+              });
+            }
+          }
+
+          if (inventoryToAdd.length > 0) {
+            await addInventoryItemsBulk(inventoryToAdd);
+          }
         }}
       />
 
@@ -203,6 +323,12 @@ export const InventoryList: React.FC = () => {
         onSuccess={(data) => {
           console.log("Inventory create success:", data);
         }}
+      />
+
+      <ProductDetailModal 
+        product={selectedProduct}
+        isOpen={!!selectedProduct}
+        onClose={() => setSelectedProduct(null)}
       />
     </div>
   );

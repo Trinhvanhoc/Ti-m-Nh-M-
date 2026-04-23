@@ -1,0 +1,145 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Safety Net
+    match /{document=**} { allow read, write: if false; }
+
+    // --- REUSABLE HELPERS ---
+    function isSignedIn() { return request.auth != null; }
+    function isEmailVerified() { return request.auth.token.email_verified == true; }
+    
+    // Auth tokens NEVER contain custom claims. Roles are stored in /users/{userId}
+    function getUserData() { 
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)); 
+    }
+    
+    function isStaff() { 
+      return isSignedIn() && isEmailVerified() && 
+             (isInitialAdmin() || (getUserData() != null && (getUserData().data.role == 'staff' || getUserData().data.role == 'admin'))); 
+    }
+    
+    function isAdmin() { 
+      return isSignedIn() && isEmailVerified() && (isInitialAdmin() || (getUserData() != null && getUserData().data.role == 'admin')); 
+    }
+    
+    // Bootstrap Admin for the developer/owner
+    function isInitialAdmin() { 
+      return request.auth.token.email == 'trinhhoc279abc1@gmail.com'; 
+    }
+    
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
+
+    // --- COLLECTIONS ---
+
+    // 1. Users & RBAC
+    match /users/{userId} {
+      allow get: if isSignedIn() && (request.auth.uid == userId || isStaff());
+      allow list: if isStaff();
+      allow create: if isSignedIn() && request.auth.uid == userId && 
+                    incoming().uid == userId &&
+                    incoming().email == request.auth.token.email &&
+                    // Forbid users from setting their own roles unless verified
+                    (incoming().role == 'staff' || (isInitialAdmin() && incoming().role == 'admin')) &&
+                    incoming().keys().hasAll(['uid', 'email', 'role']) && 
+                    incoming().keys().size() >= 3;
+      allow update: if isSignedIn() && (
+        (request.auth.uid == userId && incoming().diff(existing()).affectedKeys().hasOnly(['name'])) ||
+        (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'name']))
+      );
+    }
+
+    // 2. Categories
+    match /categories/{categoryId} {
+      allow get: if isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isStaff() && isValidCategory(incoming()) && isValidId(categoryId);
+      allow update: if isStaff() && isValidCategory(incoming()) && 
+                    incoming().id == existing().id &&
+                    incoming().diff(existing()).affectedKeys().hasOnly(['name', 'group', 'subCategory', 'status', 'description']);
+      allow delete: if isAdmin();
+    }
+    function isValidCategory(data) {
+      return data.id is string && data.id.size() > 0 && data.id.size() <= 1000 &&
+             data.name is string && data.name.size() > 0 && data.name.size() <= 500000 &&
+             data.group in ['Trang phục', 'Phụ kiện'] &&
+             data.status in ['Hoạt động', 'Ẩn'];
+    }
+
+    // 3. Products
+    match /products/{productId} {
+      allow get: if isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isStaff() && isValidProduct(incoming()) && isValidId(productId);
+      allow update: if isStaff() && isValidProduct(incoming()) && 
+                    incoming().id == existing().id &&
+                    incoming().diff(existing()).affectedKeys().hasOnly(['name', 'rentalPrice', 'salePrice', 'deposit', 'images', 'description', 'status', 'tags', 'isHot', 'gender', 'colors', 'sizes', 'categoryId', 'type', 'deletedAt']);
+      allow delete: if isAdmin();
+    }
+    function isValidProduct(data) {
+      return data.id is string && data.id.size() > 0 && data.id.size() <= 1000 &&
+             data.name is string && data.name.size() > 0 && data.name.size() <= 500000 &&
+             data.rentalPrice is number && data.rentalPrice >= 0 &&
+             data.deposit is number && data.deposit >= 0 &&
+             data.images is list && data.images.size() <= 1000 &&
+             (data.images.size() == 0 || data.images[0] is string) &&
+             data.status in ['Đang kinh doanh', 'Ngừng kinh doanh', 'Thanh lý'];
+    }
+
+    // 4. Inventory List
+    match /inventory/{itemId} {
+      allow get: if isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isStaff() && isValidInventoryItem(incoming()) && isValidId(itemId);
+      allow update: if isStaff() && isValidInventoryItem(incoming()) && 
+                    incoming().id == existing().id &&
+                    incoming().productId == existing().productId;
+      allow delete: if isAdmin();
+    }
+    function isValidInventoryItem(data) {
+      return data.id is string && data.productId is string &&
+             data.sku is string && data.sku.size() > 0 &&
+             data.rentalCount is number && data.rentalCount >= 0 &&
+             data.quantity is number && data.quantity >= 1 &&
+             data.status in ['Sẵn sàng', 'Đã đặt trước', 'Đang cho thuê', 'Quá hạn', 'Đang giặt', 'Bảo trì', 'Thanh lý', 'Hỏng - Loại bỏ', 'Đã thanh lý'];
+    }
+
+    // 5. Customers (PII Protection)
+    match /customers/{customerId} {
+      allow read: if isStaff();
+      allow create, update: if isStaff() && isValidCustomer(incoming());
+      allow delete: if isAdmin();
+    }
+    function isValidCustomer(data) {
+      return data.id is string && data.name is string && data.name.size() <= 500000 &&
+             data.phone is string && data.phone.matches('^[0-9+()\\-\\s]+$') &&
+             data.phone.size() <= 200;
+    }
+
+    // 6. Orders
+    match /orders/{orderId} {
+      allow read: if isStaff();
+      allow create: if isStaff() && isValidOrder(incoming()) && isValidId(orderId);
+      allow update: if isStaff() && isValidOrder(incoming()) && 
+                    incoming().id == existing().id &&
+                    incoming().customerId == existing().customerId;
+      allow delete: if isAdmin();
+    }
+    function isValidOrder(data) {
+      return data.id is string && data.customerId is string &&
+             data.grandTotal is number && data.grandTotal >= 0 &&
+             data.orderDate is string && data.status is string &&
+             data.status.size() <= 50000;
+    }
+
+    // 7. Transactions
+    match /transactions/{transactionId} {
+      allow read: if isStaff();
+      allow create: if isStaff() && isValidTransaction(incoming()) && isValidId(transactionId);
+    }
+    function isValidTransaction(data) {
+      return data.amount is number && data.type in ['Thu thu tiền', 'Hoàn trả cọc', 'Phí đền bù', 'Chi phí khác'];
+    }
+  }
+}

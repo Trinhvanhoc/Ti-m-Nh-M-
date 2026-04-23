@@ -3,17 +3,19 @@ import {
   AlertCircle, 
   Clock, 
   User, 
-  Phone, 
   Package, 
   ChevronRight, 
   Search,
   Filter,
   AlertTriangle,
-  Calendar
+  Calendar,
+  MessageSquare,
+  Smartphone
 } from 'lucide-react';
-import { MOCK_ORDERS, MOCK_PRODUCTS } from '../services/mockData';
-import { formatCurrency, cn } from '../lib/utils';
-import { differenceInDays, parseISO, format } from 'date-fns';
+import { MOCK_ORDERS } from '../services/mockData';
+import { formatCurrency } from '../lib/utils';
+import { differenceInDays, parseISO } from 'date-fns';
+import { sendZaloReminder, sendSMS } from '../services/messagingService';
 
 export const OverdueList: React.FC = () => {
   const overdueOrders = MOCK_ORDERS.filter(order => order.status === 'Quá hạn');
@@ -138,8 +140,11 @@ export const OverdueList: React.FC = () => {
                   <div className="text-right min-w-[120px]">
                     <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mb-1">Phụ thu dự kiến</p>
                     <p className="text-lg font-bold text-rose-600">{formatCurrency(order.overdueFee || 0)}</p>
-                    <button className="mt-2 text-[10px] font-bold text-indigo-600 hover:underline flex items-center gap-1 ml-auto">
-                      Liên hệ khách
+                    <button 
+                      onClick={() => sendZaloReminder(order)}
+                      className="mt-2 text-[10px] font-bold text-indigo-600 hover:underline flex items-center gap-1 ml-auto"
+                    >
+                      Liên hệ khách (Zalo)
                       <ChevronRight size={12} />
                     </button>
                   </div>
@@ -156,10 +161,24 @@ export const OverdueList: React.FC = () => {
                       Tình trạng: <span className="font-bold text-amber-600">Chưa liên hệ được</span>
                     </div>
                   </div>
-                  <div className="flex gap-2">
-                    <button className="px-3 py-1.5 bg-white border border-slate-200 text-slate-600 rounded-lg text-[10px] font-bold hover:bg-slate-50 transition-all">
-                      Ghi chú
-                    </button>
+                    <div className="flex gap-2">
+                      <button 
+                        onClick={() => sendZaloReminder(order)}
+                        className="px-3 py-1.5 bg-blue-50 text-blue-600 rounded-lg text-[10px] font-bold hover:bg-blue-100 transition-all flex items-center gap-1.5"
+                      >
+                        <MessageSquare size={12} />
+                        Nhắc Zalo
+                      </button>
+                      <button 
+                        onClick={() => sendSMS(order, 'reminder')}
+                        className="px-3 py-1.5 bg-emerald-50 text-emerald-600 rounded-lg text-[10px] font-bold hover:bg-emerald-100 transition-all flex items-center gap-1.5"
+                      >
+                        <Smartphone size={12} />
+                        Gửi SMS
+                      </button>
+                      <button className="px-3 py-1.5 bg-white border border-slate-200 text-slate-600 rounded-lg text-[10px] font-bold hover:bg-slate-50 transition-all">
+                        Ghi chú
+                      </button>
                     <button className="px-3 py-1.5 bg-rose-600 text-white rounded-lg text-[10px] font-bold hover:bg-rose-700 transition-all shadow-sm shadow-rose-200">
                       Xử lý trả đồ
                     </button>

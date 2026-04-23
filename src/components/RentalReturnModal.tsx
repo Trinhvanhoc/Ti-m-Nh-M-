@@ -1,19 +1,18 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { 
   X, 
   RotateCcw, 
-  AlertCircle, 
-  CheckCircle2, 
   Loader2, 
   DollarSign, 
   Calendar,
   User,
   Package,
   AlertTriangle,
-  QrCode
+  QrCode,
+  Printer
 } from 'lucide-react';
 import { RentalOrder } from '../types';
-import { formatCurrency, cn } from '../lib/utils';
+import { formatCurrency } from '../lib/utils';
 import { QRScanner } from './QRScanner';
 
 interface RentalReturnModalProps {
@@ -43,18 +42,19 @@ export const RentalReturnModal: React.FC<RentalReturnModalProps> = ({
     setTimeout(() => {
       setIsSaving(false);
       setShowSuccess(true);
-      setTimeout(() => {
-        setShowSuccess(false);
-        onSuccess(order.id);
-        onClose();
-      }, 1500);
+      // We don't auto-close if success so user can see or print
     }, 1000);
   };
 
-  const refundAmount = order.depositTotal - damageFee;
+  const handlePrint = () => {
+    window.print();
+  };
+
+  const refundAmount = order.depositTotal - damageFee - (order.overdueFee || 0);
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
+    <>
+      <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200 no-print">
       {showScanner && (
         <QRScanner 
           onScanSuccess={(code) => {
@@ -78,12 +78,23 @@ export const RentalReturnModal: React.FC<RentalReturnModalProps> = ({
               <p className="text-xs text-slate-400">Mã đơn: {order.id}</p>
             </div>
           </div>
-          <button 
-            onClick={onClose}
-            className="p-2 hover:bg-white/10 rounded-full transition-colors"
-          >
-            <X size={20} />
-          </button>
+          <div className="flex items-center gap-2">
+            {showSuccess && (
+              <button 
+                onClick={handlePrint}
+                className="p-2 hover:bg-white/10 rounded-full transition-colors text-emerald-400 hover:text-white"
+                title="In biên lai trả đồ"
+              >
+                <Printer size={20} />
+              </button>
+            )}
+            <button 
+              onClick={onClose}
+              className="p-2 hover:bg-white/10 rounded-full transition-colors"
+            >
+              <X size={20} />
+            </button>
+          </div>
         </div>
 
         {/* Content */}
@@ -211,29 +222,112 @@ export const RentalReturnModal: React.FC<RentalReturnModalProps> = ({
 
         {/* Footer */}
         <div className="p-6 bg-slate-50 border-t border-slate-100 shrink-0">
-          <button 
-            onClick={handleReturn}
-            disabled={isSaving}
-            className="w-full py-4 bg-slate-900 text-white rounded-2xl font-bold shadow-lg shadow-slate-200 hover:bg-slate-800 transition-all flex items-center justify-center gap-2 disabled:opacity-50"
-          >
-            {isSaving ? (
-              <>
-                <Loader2 size={18} className="animate-spin" />
-                Đang xử lý...
-              </>
-            ) : showSuccess ? (
-              <>
-                <CheckCircle2 size={18} />
-                Hoàn tất trả đồ
-              </>
-            ) : (
-              <>
-                Xác nhận trả đồ & Hoàn cọc
-              </>
-            )}
-          </button>
+          {showSuccess ? (
+            <div className="flex gap-3">
+              <button 
+                onClick={handlePrint}
+                className="flex-1 py-4 bg-emerald-600 text-white rounded-2xl font-bold shadow-lg shadow-emerald-100 hover:bg-emerald-700 transition-all flex items-center justify-center gap-2"
+              >
+                <Printer size={18} />
+                In biên lai trả đồ
+              </button>
+              <button 
+                onClick={() => {
+                  onSuccess(order.id);
+                  onClose();
+                }}
+                className="px-8 py-4 bg-slate-900 text-white rounded-2xl font-bold hover:bg-slate-800 transition-all"
+              >
+                Hoàn tất
+              </button>
+            </div>
+          ) : (
+            <button 
+              onClick={handleReturn}
+              disabled={isSaving}
+              className="w-full py-4 bg-slate-900 text-white rounded-2xl font-bold shadow-lg shadow-slate-200 hover:bg-slate-800 transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+            >
+              {isSaving ? (
+                <>
+                  <Loader2 size={18} className="animate-spin" />
+                  Đang xử lý...
+                </>
+              ) : (
+                <>Xác nhận trả đồ & Hoàn cọc</>
+              )}
+            </button>
+          )}
         </div>
       </div>
     </div>
+
+    {/* Return Receipt Template */}
+      <div className="print-only p-8 text-black bg-white font-sans">
+        <div className="text-center space-y-2 mb-8">
+          <h1 className="text-xl font-black uppercase tracking-widest">TIỆM NHÀ MỊ</h1>
+          <p className="text-[10px] font-medium tracking-wider">BIÊN LAI TRẢ ĐỒ & HOÀN CỌC</p>
+          <div className="h-px bg-slate-200 w-16 mx-auto my-3"></div>
+          <p className="text-xs text-slate-500">Mã đơn: {order.id}</p>
+        </div>
+
+        <div className="space-y-4 mb-8">
+          <div className="flex justify-between items-center italic">
+            <span className="text-xs text-slate-500 font-medium">Khách hàng:</span>
+            <span className="text-sm font-bold">{order.customerName}</span>
+          </div>
+          <div className="flex justify-between items-center italic">
+            <span className="text-xs text-slate-500 font-medium">Thời gian thuê:</span>
+            <span className="text-xs">{order.pickupDate} - {order.returnDate}</span>
+          </div>
+        </div>
+
+        <div className="bg-slate-50 p-6 rounded-2xl border-2 border-slate-900 border-dashed space-y-3 mb-8 italic">
+          <div className="flex justify-between text-xs">
+            <span className="text-slate-500">Tổng tiền cọc đã nhận:</span>
+            <span className="font-bold">{formatCurrency(order.depositTotal)}</span>
+          </div>
+          {damageFee > 0 && (
+            <div className="flex justify-between text-xs text-rose-600">
+              <span className="font-medium">Phí hư hỏng / vệ sinh:</span>
+              <span className="font-bold">-{formatCurrency(damageFee)}</span>
+            </div>
+          )}
+          {order.overdueFee > 0 && (
+            <div className="flex justify-between text-xs text-rose-600">
+              <span className="font-medium">Phí quá hạn:</span>
+              <span className="font-bold">-{formatCurrency(order.overdueFee)}</span>
+            </div>
+          )}
+          <div className="h-px bg-slate-400 my-2"></div>
+          <div className="flex justify-between items-center pt-2">
+            <span className="text-sm font-black uppercase">Tiền hoàn trả:</span>
+            <span className="text-xl font-black text-emerald-600">{formatCurrency(refundAmount)}</span>
+          </div>
+        </div>
+        
+        {notes && (
+          <div className="mb-8 italic">
+            <p className="text-[10px] font-bold text-slate-400 uppercase mb-1 italic">Ghi chú tình trạng trả đồ:</p>
+            <p className="text-xs text-slate-600 italic">{notes}</p>
+          </div>
+        )}
+
+        <div className="grid grid-cols-2 gap-12 text-center text-xs mb-10 italic">
+          <div className="space-y-12 italic">
+            <p className="font-bold uppercase italic">Khách hàng ký nhận</p>
+            <p className="text-[8px] text-slate-400 italic">(Ký và ghi rõ họ tên)</p>
+          </div>
+          <div className="space-y-12 italic">
+            <p className="font-bold uppercase italic">Nhân viên xác nhận</p>
+            <p className="font-bold italic">Admin Mị</p>
+          </div>
+        </div>
+
+        <div className="text-center pt-6 border-t border-slate-100 italic">
+          <p className="text-xs font-bold italic">Cảm ơn quý khách!</p>
+          <p className="text-[9px] text-slate-500 mt-1 italic">Hẹn gặp lại quý khách tại Tiệm Nhà Mị</p>
+        </div>
+      </div>
+    </>
   );
 };

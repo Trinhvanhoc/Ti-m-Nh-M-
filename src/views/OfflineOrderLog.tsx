@@ -4,9 +4,7 @@ import {
   Filter, 
   Plus, 
   Book, 
-  Download, 
   Calendar, 
-  User, 
   CreditCard,
   CheckCircle2,
   Clock,
@@ -16,7 +14,7 @@ import {
   FileText
 } from 'lucide-react';
 import { MOCK_ORDERS } from '../services/mockData';
-import { formatCurrency, cn } from '../lib/utils';
+import { formatCurrency } from '../lib/utils';
 import { StatusBadge } from '../components/StatusBadge';
 import { RentalCreateModal } from '../components/RentalCreateModal';
 

@@ -3,21 +3,71 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Sidebar } from './components/Sidebar';
 import { Dashboard } from './views/Dashboard';
 import { RentalList } from './views/RentalList';
 import { ProductList } from './views/ProductList';
+import { AccessoriesList } from './views/AccessoriesList';
 import { InventoryList } from './views/InventoryList';
 import { PaymentList } from './views/PaymentList';
 import { RentalCalendar } from './views/RentalCalendar';
 import { CustomerList } from './views/CustomerList';
 import { OverdueList } from './views/OverdueList';
 import { OfflineOrderLog } from './views/OfflineOrderLog';
-import { Bell, Search, User, Book } from 'lucide-react';
+import { RecycleBin } from './views/RecycleBin';
+import { Settings as SettingsView } from './views/Settings';
+import { Bell, Search, User, LogOut, Loader2, Cloud, ShieldCheck, AlertTriangle, Database } from 'lucide-react';
+import { auth, logout } from './services/firebase';
+import { onAuthStateChanged, User as FirebaseUser } from 'firebase/auth';
+import { Login } from './components/Login';
+import { startAppSync, stopAppSync } from './services/mockData';
+import { cn } from './lib/utils';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('dashboard');
+  const [user, setUser] = useState<FirebaseUser | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [isOnline, setIsOnline] = useState(navigator.onLine);
+
+  useEffect(() => {
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+
+    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+      setUser(currentUser);
+      setLoading(false);
+      if (currentUser) {
+        startAppSync();
+      } else {
+        stopAppSync();
+      }
+    });
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+      unsubscribe();
+      stopAppSync();
+    };
+  }, []);
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
+        <div className="flex flex-col items-center gap-4">
+          <Loader2 size={40} className="animate-spin text-pink-500" />
+          <p className="text-slate-500 font-bold animate-pulse">Đang kết nối hệ thống...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <Login />;
+  }
 
   const renderContent = () => {
     switch (activeTab) {
@@ -27,6 +77,8 @@ export default function App() {
         return <RentalList />;
       case 'products':
         return <ProductList />;
+      case 'accessories':
+        return <AccessoriesList />;
       case 'inventory':
         return <InventoryList />;
       case 'calendar':
@@ -39,6 +91,10 @@ export default function App() {
         return <PaymentList />;
       case 'offline':
         return <OfflineOrderLog />;
+      case 'trash':
+        return <RecycleBin />;
+      case 'settings':
+        return <SettingsView />;
       default:
         return (
           <div className="flex flex-col items-center justify-center h-[60vh] text-slate-400">
@@ -70,19 +126,64 @@ export default function App() {
           </div>
           
           <div className="flex items-center gap-4">
+            <div className={cn(
+              "hidden md:flex items-center gap-2 px-3 py-1.5 rounded-full border transition-all",
+              isOnline ? "bg-emerald-50 text-emerald-600 border-emerald-100" : "bg-orange-50 text-orange-600 border-orange-100"
+            )}>
+              {isOnline ? (
+                <>
+                  <ShieldCheck size={14} className="animate-pulse" />
+                  <span className="text-[10px] font-black uppercase tracking-wider">Hệ thống Trực tuyến</span>
+                </>
+              ) : (
+                <>
+                  <AlertTriangle size={14} className="animate-bounce" />
+                  <span className="text-[10px] font-black uppercase tracking-wider">Chế độ Ngoại tuyến</span>
+                </>
+              )}
+            </div>
+            {isOnline && (
+              <div className="hidden lg:flex items-center gap-2 px-3 py-1.5 bg-blue-50 text-blue-600 rounded-full border border-blue-100 animate-in fade-in transition-all">
+                <Cloud size={14} />
+                <span className="text-[10px] font-black uppercase tracking-wider">Cloud Connected</span>
+              </div>
+            )}
+            
+            {!isOnline && (
+              <div className="hidden lg:flex items-center gap-2 px-3 py-1.5 bg-slate-50 text-slate-500 rounded-full border border-slate-100">
+                <Database size={14} />
+                <span className="text-[10px] font-black uppercase tracking-wider">LocalDB Active</span>
+              </div>
+            )}
+            
             <button className="p-2 text-slate-400 hover:text-slate-900 hover:bg-slate-50 rounded-xl transition-all relative">
               <Bell size={20} />
               <span className="absolute top-2 right-2 w-2 h-2 bg-rose-500 rounded-full border-2 border-white"></span>
             </button>
             <div className="h-8 w-px bg-slate-200 mx-2"></div>
-            <div className="flex items-center gap-3 cursor-pointer group">
+            <div className="flex items-center gap-3 group relative">
               <div className="text-right hidden sm:block">
-                <p className="text-xs font-bold text-slate-900 group-hover:text-pink-600 transition-colors">Nhà Mị</p>
-                <p className="text-[10px] text-slate-500">Quản trị viên</p>
+                <p className="text-xs font-bold text-slate-900 group-hover:text-pink-600 transition-colors">
+                  {user.displayName || 'Người dùng'}
+                </p>
+                <p className="text-[10px] text-slate-500 truncate max-w-[150px]">{user.email}</p>
               </div>
-              <div className="w-10 h-10 rounded-xl bg-pink-100 flex items-center justify-center text-pink-600">
-                <User size={20} />
+              <div className="w-10 h-10 rounded-xl bg-pink-100 overflow-hidden flex items-center justify-center text-pink-600">
+                {user.photoURL ? (
+                  <img src={user.photoURL} alt="avatar" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                ) : (
+                  <User size={20} />
+                )}
               </div>
+              
+              {/* Logout Tooltip/Button */}
+              <button 
+                onClick={() => logout()}
+                className="absolute -bottom-12 right-0 bg-white border border-slate-200 px-4 py-2 rounded-xl text-xs font-bold text-rose-500 shadow-xl opacity-0 group-hover:opacity-100 transition-all hover:bg-rose-50 flex items-center gap-2"
+              >
+                <LogOut size={14} />
+                Đăng xuất
+              </button>
             </div>
           </div>
         </header>

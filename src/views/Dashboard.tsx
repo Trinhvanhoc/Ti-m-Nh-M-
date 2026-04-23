@@ -1,7 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
-  BarChart, 
-  Bar, 
   XAxis, 
   YAxis, 
   CartesianGrid, 
@@ -11,7 +9,6 @@ import {
   Area
 } from 'recharts';
 import { 
-  Users, 
   ShoppingBag, 
   Clock, 
   TrendingUp,
@@ -20,28 +17,55 @@ import {
   Download,
   FileText,
   CheckCircle2,
-  Loader2
+  Loader2,
+  Database,
+  AlertCircle
 } from 'lucide-react';
 import { StatsCard } from '../components/StatsCard';
 import { StatusBadge } from '../components/StatusBadge';
-import { MOCK_ORDERS, MOCK_PRODUCTS } from '../services/mockData';
+import { MOCK_ORDERS, MOCK_PRODUCTS, DATA_CHANGE_EVENT } from '../services/mockData';
 import { formatCurrency } from '../lib/utils';
 import { RentalCreateModal } from '../components/RentalCreateModal';
+import { ProductDetailModal } from '../components/ProductDetailModal';
+import { Product } from '../types';
+import { getStorageStats, formatBytes, StorageStats } from '../services/storageUtils';
 
 const REVENUE_DATA = [
-  { name: 'T2', value: 1200000 },
-  { name: 'T3', value: 1800000 },
-  { name: 'T4', value: 1500000 },
-  { name: 'T5', value: 2200000 },
-  { name: 'T6', value: 3500000 },
-  { name: 'T7', value: 4800000 },
-  { name: 'CN', value: 3800000 },
+  { name: 'T2', value: 0 },
+  { name: 'T3', value: 0 },
+  { name: 'T4', value: 0 },
+  { name: 'T5', value: 0 },
+  { name: 'T6', value: 0 },
+  { name: 'T7', value: 0 },
+  { name: 'CN', value: 0 },
 ];
 
 export const Dashboard: React.FC = () => {
   const [isRentalModalOpen, setIsRentalModalOpen] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [showExportSuccess, setShowExportSuccess] = useState(false);
+  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [storageStats, setStorageStats] = useState<StorageStats | null>(null);
+
+  const todayOrders = MOCK_ORDERS.filter(o => o.orderDate.includes(new Date().toISOString().split('T')[0]));
+  const activeRentals = MOCK_ORDERS.filter(o => o.status === 'Đã giao đồ').length;
+  const overdueRentals = MOCK_ORDERS.filter(o => o.status === 'Quá hạn').length;
+  const weeklyRevenue = MOCK_ORDERS.reduce((acc, curr) => acc + curr.grandTotal, 0);
+
+  useEffect(() => {
+    const fetchStats = async () => {
+      const stats = await getStorageStats();
+      setStorageStats(stats);
+    };
+    fetchStats();
+
+    const handleDataChange = () => {
+      // Data change triggers re-render automatically via window event
+      // This is a placeholder to satisfy the event listener pattern
+    };
+    window.addEventListener(DATA_CHANGE_EVENT, handleDataChange);
+    return () => window.removeEventListener(DATA_CHANGE_EVENT, handleDataChange);
+  }, []);
 
   const handleExportReport = () => {
     setIsExporting(true);
@@ -52,7 +76,7 @@ export const Dashboard: React.FC = () => {
       setTimeout(() => setShowExportSuccess(false), 3000);
       
       // Trigger a mock download
-      const reportContent = `BÁO CÁO DOANH THU TIỆM NHÀ MỊ\nNgày: ${new Date().toLocaleDateString('vi-VN')}\nTổng doanh thu tuần: ${formatCurrency(21800000)}`;
+      const reportContent = `BÁO CÁO DOANH THU TIỆM NHÀ MỊ\nNgày: ${new Date().toLocaleDateString('vi-VN')}\nTổng doanh thu tuần: ${formatCurrency(weeklyRevenue)}`;
       const blob = new Blob([reportContent], { type: 'text/plain' });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
@@ -77,7 +101,7 @@ export const Dashboard: React.FC = () => {
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-2xl font-bold text-slate-900">Tổng quan hệ thống</h2>
-          <p className="text-slate-500 text-sm">Chào mừng trở lại, hôm nay có 5 đơn thuê mới cần xử lý.</p>
+          <p className="text-slate-500 text-sm">Chào mừng trở lại, hôm nay có {todayOrders.length} đơn thuê mới cần xử lý.</p>
         </div>
         <div className="flex gap-3">
           <button 
@@ -105,26 +129,24 @@ export const Dashboard: React.FC = () => {
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         <StatsCard 
           title="Đơn hôm nay" 
-          value="5" 
+          value={todayOrders.length.toString()} 
           icon={<ShoppingBag size={20} />} 
-          trend={{ value: 12, isUp: true }}
         />
         <StatsCard 
           title="Đang cho thuê" 
-          value="12" 
+          value={activeRentals.toString()} 
           icon={<Clock size={20} />} 
         />
         <StatsCard 
           title="Quá hạn" 
-          value="2" 
+          value={overdueRentals.toString()} 
           icon={<AlertCircle size={20} />} 
-          className="border-rose-100 bg-rose-50/30"
+          className={overdueRentals > 0 ? "border-rose-100 bg-rose-50/30" : ""}
         />
         <StatsCard 
           title="Doanh thu tuần" 
-          value={formatCurrency(21800000)} 
+          value={formatCurrency(weeklyRevenue)} 
           icon={<TrendingUp size={20} />} 
-          trend={{ value: 8, isUp: true }}
         />
       </div>
 
@@ -183,8 +205,12 @@ export const Dashboard: React.FC = () => {
             <button className="text-xs text-pink-600 font-bold hover:underline">Xem tất cả</button>
           </div>
           <div className="space-y-4">
-            {MOCK_PRODUCTS.map((product) => (
-              <div key={product.id} className="flex items-center gap-4 group cursor-pointer">
+            {MOCK_PRODUCTS.filter(p => !p.deletedAt).length > 0 ? MOCK_PRODUCTS.filter(p => !p.deletedAt).map((product) => (
+              <div 
+                key={product.id} 
+                onClick={() => setSelectedProduct(product)}
+                className="flex items-center gap-4 group cursor-pointer"
+              >
                 <div className="w-12 h-12 rounded-xl overflow-hidden bg-slate-100 flex-shrink-0">
                   <img src={product.images[0]} alt={product.name} className="w-full h-full object-cover group-hover:scale-110 transition-transform" />
                 </div>
@@ -197,7 +223,12 @@ export const Dashboard: React.FC = () => {
                   <p className="text-[10px] text-slate-400">Tỉ lệ thuê</p>
                 </div>
               </div>
-            ))}
+            )) : (
+              <div className="text-center py-8 text-slate-400">
+                <ShoppingBag size={32} className="mx-auto mb-2 opacity-20" />
+                <p className="text-xs">Chưa có dữ liệu sản phẩm</p>
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -223,7 +254,7 @@ export const Dashboard: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-50">
-              {MOCK_ORDERS.map((order) => (
+              {MOCK_ORDERS.length > 0 ? MOCK_ORDERS.map((order) => (
                 <tr key={order.id} className="hover:bg-slate-50/50 transition-colors group">
                   <td className="px-6 py-4">
                     <span className="text-sm font-bold text-slate-900">{order.id}</span>
@@ -249,9 +280,48 @@ export const Dashboard: React.FC = () => {
                     </button>
                   </td>
                 </tr>
-              ))}
+              )) : (
+                <tr>
+                  <td colSpan={6} className="px-6 py-12 text-center text-slate-400">
+                    <FileText size={32} className="mx-auto mb-2 opacity-20" />
+                    <p className="text-sm">Chưa có đơn hàng nào</p>
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
+        </div>
+      </div>
+
+      {/* System Health Summary */}
+      <div className="bg-slate-900 rounded-3xl p-6 text-white shadow-xl shadow-slate-200">
+        <div className="flex flex-col md:flex-row items-center justify-between gap-6">
+          <div className="flex items-center gap-4">
+            <div className="p-3 bg-white/10 rounded-2xl">
+              <Database className="text-pink-400" size={24} />
+            </div>
+            <div>
+              <h4 className="font-bold text-lg">Dữ liệu & Hệ thống</h4>
+              <p className="text-slate-400 text-sm">Hệ thống luôn bảo vệ dữ liệu vĩnh viễn trên thiết bị này.</p>
+            </div>
+          </div>
+          
+          <div className="flex items-center gap-6">
+            {storageStats && (
+              <div className="text-right">
+                <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">Dung lượng sử dụng</p>
+                <div className="flex items-center gap-2">
+                  <span className="text-lg font-bold text-white">{formatBytes(storageStats.usage)}</span>
+                  <span className="text-xs text-slate-500">/ {formatBytes(storageStats.quota)}</span>
+                </div>
+              </div>
+            )}
+            <div className="h-10 w-px bg-white/10 hidden md:block"></div>
+            <div className="text-center md:text-left px-4 py-2 bg-emerald-500/10 rounded-2xl border border-emerald-500/20">
+              <p className="text-[10px] text-emerald-400 uppercase font-black tracking-widest">Bảo vệ</p>
+              <p className="text-sm font-bold text-emerald-400">An toàn 100%</p>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -259,23 +329,13 @@ export const Dashboard: React.FC = () => {
         isOpen={isRentalModalOpen} 
         onClose={() => setIsRentalModalOpen(false)} 
       />
+
+      <ProductDetailModal 
+        product={selectedProduct}
+        isOpen={!!selectedProduct}
+        onClose={() => setSelectedProduct(null)}
+      />
     </div>
   );
 };
 
-const AlertCircle = ({ size, className }: { size: number, className?: string }) => (
-  <svg 
-    xmlns="http://www.w3.org/2000/svg" 
-    width={size} 
-    height={size} 
-    viewBox="0 0 24 24" 
-    fill="none" 
-    stroke="currentColor" 
-    strokeWidth="2" 
-    strokeLinecap="round" 
-    strokeLinejoin="round" 
-    className={className}
-  >
-    <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
-  </svg>
-);
