@@ -44,12 +44,14 @@ const sanitizeData = (obj: any) => {
 // Syncing Logic management
 let unsubscribers: (() => void)[] = [];
 
+const OWNER_EMAIL = 'trinhhoc279abc1@gmail.com';
+
 // Start syncing data from Firestore, with local IndexedDB fallback
 export const startAppSync = async () => {
   stopAppSync();
 
   const user = auth.currentUser;
-  if (!user) return;
+  if (!user || user.email !== OWNER_EMAIL) return;
 
   // Initial Load from Local IndexedDB (First paint)
   const loadLocalData = async () => {

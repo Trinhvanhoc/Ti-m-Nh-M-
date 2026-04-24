@@ -13,7 +13,6 @@ import {
   Clock, 
   TrendingUp,
   ArrowRight,
-  Plus,
   Download,
   FileText,
   CheckCircle2,
@@ -116,13 +115,6 @@ export const Dashboard: React.FC = () => {
             )}
             {isExporting ? 'Đang xử lý...' : 'Xuất báo cáo'}
           </button>
-          <button 
-            onClick={() => setIsRentalModalOpen(true)}
-            className="px-4 py-2 bg-pink-600 text-white rounded-xl text-sm font-medium hover:bg-pink-700 shadow-sm shadow-pink-200 flex items-center gap-2 transition-all active:scale-95"
-          >
-            <Plus size={18} />
-            Tạo đơn mới
-          </button>
         </div>
       </div>
 
@@ -159,8 +151,8 @@ export const Dashboard: React.FC = () => {
               <option>Tuần trước</option>
             </select>
           </div>
-          <div className="h-[300px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
+          <div className="h-[300px] w-full min-h-[300px]">
+            <ResponsiveContainer width="100%" height="100%" debounce={100}>
               <AreaChart data={REVENUE_DATA}>
                 <defs>
                   <linearGradient id="colorValue" x1="0" y1="0" x2="0" y2="1">

@@ -37,6 +37,7 @@ import {
 } from '../services/mockData';
 import { BankSettings } from '../types';
 import { cn } from '../lib/utils';
+import { localDb } from '../services/localDb';
 import { saveToDrive, loadFromDrive, DriveBackupInfo, listBackups } from '../services/driveService';
 import { loginWithGoogle, googleAccessToken, auth } from '../services/firebase';
 import { getStorageStats, formatBytes, StorageStats } from '../services/storageUtils';
@@ -64,13 +65,13 @@ export const Settings: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    fetchStorageStats();
-    // Schedule to next tick to avoid cascading render warning in some linters
+    // Schedule components update to next tick to avoid blocking the main thread or cascading renders during mount
     const timeout = setTimeout(() => {
+      fetchStorageStats();
       checkDriveBackup();
     }, 0);
     return () => clearTimeout(timeout);
-  }, [checkDriveBackup]);
+  }, [fetchStorageStats, checkDriveBackup]);
 
   const handleDriveSync = async () => {
     setIsDriveSyncing(true);
@@ -149,8 +150,17 @@ export const Settings: React.FC = () => {
           bankSettings: BANK_SETTINGS,
           timestamp: new Date().toISOString()
         };
-        localStorage.setItem('app_auto_backup', JSON.stringify(dataSnapshot));
-        console.log("Auto-backup saved to local storage");
+        // 1. Save to local IndexedDB (Safe for larger data)
+        await localDb.backups.put({
+          id: 'auto_backup',
+          timestamp: new Date().toISOString(),
+          data: dataSnapshot
+        });
+        
+        // Clean up old localStorage if exists to free up space
+        localStorage.removeItem('app_auto_backup');
+        
+        console.log("Auto-backup saved to local IndexedDB");
 
         // 2. Background sync to Google Drive if token is available
         if (googleAccessToken) {

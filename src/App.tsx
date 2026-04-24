@@ -8,13 +8,11 @@ import { Sidebar } from './components/Sidebar';
 import { Dashboard } from './views/Dashboard';
 import { RentalList } from './views/RentalList';
 import { ProductList } from './views/ProductList';
-import { AccessoriesList } from './views/AccessoriesList';
 import { InventoryList } from './views/InventoryList';
 import { PaymentList } from './views/PaymentList';
 import { RentalCalendar } from './views/RentalCalendar';
 import { CustomerList } from './views/CustomerList';
 import { OverdueList } from './views/OverdueList';
-import { OfflineOrderLog } from './views/OfflineOrderLog';
 import { RecycleBin } from './views/RecycleBin';
 import { Settings as SettingsView } from './views/Settings';
 import { Bell, Search, User, LogOut, Loader2, Cloud, ShieldCheck, AlertTriangle, Database } from 'lucide-react';
@@ -24,11 +22,14 @@ import { Login } from './components/Login';
 import { startAppSync, stopAppSync } from './services/mockData';
 import { cn } from './lib/utils';
 
+const OWNER_EMAIL = 'trinhhoc279abc1@gmail.com';
+
 export default function App() {
   const [activeTab, setActiveTab] = useState('dashboard');
   const [user, setUser] = useState<FirebaseUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [isOnline, setIsOnline] = useState(navigator.onLine);
+  const [isUnauthorized, setIsUnauthorized] = useState(false);
 
   useEffect(() => {
     const handleOnline = () => setIsOnline(true);
@@ -38,6 +39,15 @@ export default function App() {
     window.addEventListener('offline', handleOffline);
 
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+      if (currentUser && currentUser.email !== OWNER_EMAIL) {
+        setIsUnauthorized(true);
+        setUser(null);
+        setLoading(false);
+        logout();
+        return;
+      }
+
+      setIsUnauthorized(false);
       setUser(currentUser);
       setLoading(false);
       if (currentUser) {
@@ -66,7 +76,7 @@ export default function App() {
   }
 
   if (!user) {
-    return <Login />;
+    return <Login isUnauthorized={isUnauthorized} />;
   }
 
   const renderContent = () => {
@@ -77,8 +87,6 @@ export default function App() {
         return <RentalList />;
       case 'products':
         return <ProductList />;
-      case 'accessories':
-        return <AccessoriesList />;
       case 'inventory':
         return <InventoryList />;
       case 'calendar':
@@ -89,8 +97,6 @@ export default function App() {
         return <OverdueList />;
       case 'payments':
         return <PaymentList />;
-      case 'offline':
-        return <OfflineOrderLog />;
       case 'trash':
         return <RecycleBin />;
       case 'settings':

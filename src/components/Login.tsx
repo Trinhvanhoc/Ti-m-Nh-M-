@@ -2,9 +2,13 @@ import React, { useState } from 'react';
 import { LogIn, Loader2, Sparkles } from 'lucide-react';
 import { loginWithGoogle } from '../services/firebase';
 
-export const Login: React.FC = () => {
+interface LoginProps {
+  isUnauthorized?: boolean;
+}
+
+export const Login: React.FC<LoginProps> = ({ isUnauthorized }) => {
   const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(isUnauthorized ? 'Tài khoản không có quyền truy cập hệ thống Tiệm Nhà Mị.' : null);
 
   const handleLogin = async () => {
     setIsLoading(true);

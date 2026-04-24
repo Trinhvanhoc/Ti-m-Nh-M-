@@ -9,6 +9,7 @@ export class LocalDB extends Dexie {
   orders!: Table<RentalOrder>;
   transactions!: Table<Transaction>;
   settings!: Table<{ id: string } & BankSettings>;
+  backups!: Table<{ id: string; timestamp: string; data: unknown }>;
 
   constructor() {
     super('TiemNhaMiLocal');
@@ -25,7 +26,8 @@ export class LocalDB extends Dexie {
       customers: 'id, name, phone',
       orders: 'id, customerId, orderDate, status, paymentStatus',
       transactions: 'id, type, amount, date',
-      settings: 'id'
+      settings: 'id',
+      backups: 'id, timestamp'
     });
   }
 }
