@@ -12,13 +12,15 @@ import {
   Copy,
   Check,
   Loader2,
-  RefreshCw
+  RefreshCw,
+  Printer
 } from 'lucide-react';
 import { formatCurrency, cn } from '../lib/utils';
-import { MOCK_TRANSACTIONS, BANK_SETTINGS, DATA_CHANGE_EVENT } from '../services/mockData';
-import { Printer } from 'lucide-react';
+import { MOCK_TRANSACTIONS, BANK_SETTINGS, DATA_CHANGE_EVENT, MOCK_ORDERS, addTransaction } from '../services/mockData';
 
 import { Transaction } from '../types';
+
+const generateTransactionId = (prefix: string) => `${prefix}${Date.now().toString().slice(-6)}`;
 
 export const PaymentList: React.FC = () => {
   const [showQRModal, setShowQRModal] = useState(false);
@@ -28,6 +30,14 @@ export const PaymentList: React.FC = () => {
   const [paymentResult, setPaymentResult] = useState<{ link: string; qr: string } | null>(null);
   const [selectedTx, setSelectedTx] = useState<Transaction | null>(null);
   const [copied, setCopied] = useState(false);
+  
+  // New States for real data
+  const [selectedOrderId, setSelectedOrderId] = useState('');
+  const [paymentAmount, setPaymentAmount] = useState<number>(0);
+  const [paymentType, setPaymentType] = useState<Transaction['type']>('Thu tiền thuê');
+  const [paymentMethod, setPaymentMethod] = useState<Transaction['method']>('Tiền mặt');
+  const [paymentNote, setPaymentNote] = useState('');
+
   const [, setTick] = useState(0);
 
   useEffect(() => {
@@ -40,7 +50,6 @@ export const PaymentList: React.FC = () => {
 
   const handlePrint = (tx: Transaction) => {
     setSelectedTx(tx);
-    // Small timeout to allow state update and print template render
     setTimeout(() => {
       window.print();
     }, 100);
@@ -50,36 +59,73 @@ export const PaymentList: React.FC = () => {
   const totalCash = MOCK_TRANSACTIONS.filter(t => t.method === 'Tiền mặt' && t.status === 'Thành công').reduce((acc, curr) => acc + curr.amount, 0);
   const totalPending = MOCK_TRANSACTIONS.filter(t => t.status === 'Chờ thanh toán').reduce((acc, curr) => acc + curr.amount, 0);
 
-  const handleGenerateQR = () => {
+  const handleGenerateQR = async () => {
+    if (!selectedOrderId || paymentAmount <= 0) {
+      alert("Vui lòng chọn đơn hàng và nhập số tiền");
+      return;
+    }
+    
     setIsGenerating(true);
-    // Simulate generation of dynamic QR for order
-    setTimeout(() => {
+    try {
       const bankId = BANK_SETTINGS.bankName.toLowerCase().replace(/\s/g, '');
       const note = BANK_SETTINGS.transferNote || 'THANH TOAN DON HANG';
-      const orderId = 'DT20260421001'; // This should ideally come from the selected order
-      const fullNote = `${note} ${orderId}`;
+      const fullNote = `${note} ${selectedOrderId}`;
+      
       setPaymentResult({
         link: `${BANK_SETTINGS.accountNumber} - ${BANK_SETTINGS.bankName.toUpperCase()}`,
-        qr: `https://img.vietqr.io/image/${bankId}-${BANK_SETTINGS.accountNumber}-compact.png?amount=250000&addInfo=${encodeURIComponent(fullNote)}&accountName=${encodeURIComponent(BANK_SETTINGS.accountName)}`
+        qr: `https://img.vietqr.io/image/${bankId}-${BANK_SETTINGS.accountNumber}-compact.png?amount=${paymentAmount}&addInfo=${encodeURIComponent(fullNote)}&accountName=${encodeURIComponent(BANK_SETTINGS.accountName)}`
       });
+      
+      // We don't save the transaction until the user confirms or we have real-time callback
+      // For now, let's keep it as is, or we could create a "Pending" transaction
+    } finally {
       setIsGenerating(false);
-    }, 800);
+    }
   };
 
-  const handleSaveCashPayment = () => {
+  const handleSaveCashPayment = async () => {
+    if (!selectedOrderId || paymentAmount === 0) {
+      alert("Vui lòng nhập đầy đủ thông tin");
+      return;
+    }
+
     setIsSaving(true);
-    setTimeout(() => {
-      setIsSaving(false);
+    try {
+      const newTx: Transaction = {
+        id: generateTransactionId('TX'),
+        orderId: selectedOrderId,
+        type: paymentType,
+        amount: paymentAmount,
+        method: paymentMethod,
+        category: paymentType === 'Thu cọc' ? 'Tiền cọc' : 'Doanh thu thuê',
+        description: paymentNote || `${paymentType} đơn hàng ${selectedOrderId}`,
+        date: new Date().toLocaleString('vi-VN'),
+        status: 'Thành công'
+      };
+      
+      await addTransaction(newTx);
       setShowCashModal(false);
-      // In a real app, we would update the transaction list here
-    }, 1000);
+      resetModalFields();
+    } catch (error) {
+       console.error("Payment save failed:", error);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
+  const resetModalFields = () => {
+    setSelectedOrderId('');
+    setPaymentAmount(0);
+    setPaymentType('Thu tiền thuê');
+    setPaymentNote('');
+    setPaymentMethod('Tiền mặt');
+  };
 
   const resetModal = () => {
     setShowQRModal(false);
     setPaymentResult(null);
     setIsGenerating(false);
+    resetModalFields();
   };
 
   const getStatusIcon = (status: string) => {
@@ -287,26 +333,54 @@ export const PaymentList: React.FC = () => {
                   <div className="space-y-4">
                     <div>
                       <label className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5 block">Chọn đơn thuê</label>
-                      <select className="w-full px-4 py-3 bg-slate-50 border-none rounded-xl text-sm focus:ring-2 focus:ring-indigo-500">
-                        <option>DT20260420001 - Nguyễn Thị Lan</option>
-                        <option>DT20260420002 - Lê Hoa</option>
+                      <select 
+                        value={selectedOrderId}
+                        onChange={e => {
+                          const order = MOCK_ORDERS.find(o => o.id === e.target.value);
+                          if (order) {
+                            setSelectedOrderId(order.id);
+                            setPaymentAmount(order.grandTotal);
+                          }
+                        }}
+                        className="w-full px-4 py-3 bg-slate-50 border-none rounded-xl text-sm focus:ring-2 focus:ring-indigo-500"
+                      >
+                        <option value="">Chọn đơn hàng...</option>
+                        {MOCK_ORDERS.filter(o => o.status !== 'Đã hủy' && o.status !== 'Hoàn tất').map(o => (
+                          <option key={o.id} value={o.id}>{o.id} - {o.customerName}</option>
+                        ))}
                       </select>
                     </div>
                     <div>
                       <label className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5 block">Loại giao dịch</label>
                       <div className="grid grid-cols-2 gap-3">
-                        <button className="px-4 py-3 bg-indigo-50 border border-indigo-200 text-indigo-600 rounded-xl text-xs font-bold">Thu cọc</button>
-                        <button className="px-4 py-3 bg-slate-50 border border-transparent text-slate-600 rounded-xl text-xs font-bold hover:bg-slate-100">Tiền thuê</button>
+                        <button 
+                          onClick={() => setPaymentType('Thu cọc')}
+                          className={cn(
+                            "px-4 py-3 rounded-xl text-xs font-bold transition-all",
+                            paymentType === 'Thu cọc' ? "bg-indigo-50 border border-indigo-200 text-indigo-600" : "bg-slate-50 border border-transparent text-slate-600 hover:bg-slate-100"
+                          )}
+                        >
+                          Thu cọc
+                        </button>
+                        <button 
+                          onClick={() => setPaymentType('Thu tiền thuê')}
+                          className={cn(
+                            "px-4 py-3 rounded-xl text-xs font-bold transition-all",
+                            paymentType === 'Thu tiền thuê' ? "bg-indigo-50 border border-indigo-200 text-indigo-600" : "bg-slate-50 border border-transparent text-slate-600 hover:bg-slate-100"
+                          )}
+                        >
+                          Tiền thuê
+                        </button>
                       </div>
                     </div>
                     <div>
                       <label className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5 block">Số tiền thanh toán</label>
                       <div className="relative">
                         <input 
-                          type="text" 
-                          value="250.000" 
-                          readOnly
-                          className="w-full pl-4 pr-12 py-3 bg-slate-50 border-none rounded-xl text-lg font-bold text-slate-900"
+                          type="number" 
+                          value={paymentAmount}
+                          onChange={e => setPaymentAmount(Number(e.target.value))}
+                          className="w-full pl-4 pr-12 py-3 bg-slate-50 border-none rounded-xl text-lg font-bold text-slate-900 focus:ring-2 focus:ring-indigo-500"
                         />
                         <span className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 font-bold">đ</span>
                       </div>
@@ -420,18 +494,40 @@ export const PaymentList: React.FC = () => {
               <div className="space-y-4">
                 <div>
                   <label className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5 block">Chọn đơn thuê</label>
-                  <select className="w-full px-4 py-3 bg-slate-50 border-none rounded-xl text-sm focus:ring-2 focus:ring-pink-500">
-                    <option>DT20260402001 - Nguyễn Thị Lan</option>
-                    <option>DT20260402002 - Trần Thị Mai</option>
+                  <select 
+                    value={selectedOrderId}
+                    onChange={e => setSelectedOrderId(e.target.value)}
+                    className="w-full px-4 py-3 bg-slate-50 border-none rounded-xl text-sm focus:ring-2 focus:ring-pink-500"
+                  >
+                    <option value="">Chọn đơn hàng...</option>
+                    {MOCK_ORDERS.filter(o => o.status !== 'Đã hủy' && o.status !== 'Hoàn tất').map(o => (
+                      <option key={o.id} value={o.id}>{o.id} - {o.customerName}</option>
+                    ))}
                   </select>
                 </div>
                 <div>
                   <label className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5 block">Loại giao dịch</label>
-                  <select className="w-full px-4 py-3 bg-slate-50 border-none rounded-xl text-sm focus:ring-2 focus:ring-pink-500">
-                    <option>Thu cọc</option>
-                    <option>Thu tiền thuê</option>
-                    <option>Thu phụ thu</option>
-                    <option>Hoàn cọc</option>
+                  <select 
+                    value={paymentType}
+                    onChange={e => setPaymentType(e.target.value as Transaction['type'])}
+                    className="w-full px-4 py-3 bg-slate-50 border-none rounded-xl text-sm focus:ring-2 focus:ring-pink-500"
+                  >
+                    <option value="Thu cọc">Thu cọc</option>
+                    <option value="Thu tiền thuê">Thu tiền thuê</option>
+                    <option value="Thu phụ thu">Thu phụ thu</option>
+                    <option value="Hoàn cọc">Hoàn cọc</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5 block">Hình thức</label>
+                  <select 
+                    value={paymentMethod}
+                    onChange={e => setPaymentMethod(e.target.value as Transaction['method'])}
+                    className="w-full px-4 py-3 bg-slate-50 border-none rounded-xl text-sm focus:ring-2 focus:ring-pink-500"
+                  >
+                    <option value="Tiền mặt">Tiền mặt</option>
+                    <option value="Chuyển khoản">Chuyển khoản</option>
+                    <option value="QR Ngân hàng">QR Bank</option>
                   </select>
                 </div>
                 <div>
@@ -439,6 +535,8 @@ export const PaymentList: React.FC = () => {
                   <div className="relative">
                     <input 
                       type="number" 
+                      value={paymentAmount}
+                      onChange={e => setPaymentAmount(Number(e.target.value))}
                       placeholder="0"
                       className="w-full pl-4 pr-12 py-3 bg-slate-50 border-none rounded-xl text-lg font-bold text-slate-900 focus:ring-2 focus:ring-pink-500"
                     />
@@ -448,6 +546,8 @@ export const PaymentList: React.FC = () => {
                 <div>
                   <label className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5 block">Ghi chú</label>
                   <textarea 
+                    value={paymentNote}
+                    onChange={e => setPaymentNote(e.target.value)}
                     placeholder="Nhập ghi chú nếu có..."
                     className="w-full px-4 py-3 bg-slate-50 border-none rounded-xl text-sm focus:ring-2 focus:ring-pink-500 min-h-[80px]"
                   ></textarea>

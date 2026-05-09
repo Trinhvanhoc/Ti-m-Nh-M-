@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import { 
   X, 
   Search, 
@@ -6,19 +6,22 @@ import {
   Clock, 
   User, 
   Plus, 
+  Minus,
+  Trash2,
   CheckCircle2,
   ChevronRight,
   Package
 } from 'lucide-react';
-import { MOCK_PRODUCTS, addOrder } from '../services/mockData';
+import { MOCK_PRODUCTS, addOrder, MOCK_INVENTORY, MOCK_CATEGORIES } from '../services/mockData';
 import { formatCurrency, cn } from '../lib/utils';
 import { format, addDays } from 'date-fns';
-import { Product, RentalOrder } from '../types';
+import { Product, RentalOrder, Transaction } from '../types';
 
 const generateRandomId = () => {
-  const randomArray = new Uint32Array(1);
-  window.crypto.getRandomValues(randomArray);
-  return 1000 + (randomArray[0] % 9000);
+  const dateStr = format(new Date(), 'ddMM');
+  const randomStr = Math.random().toString(36).substring(2, 4).toUpperCase();
+  const timeStr = Date.now().toString().slice(-4);
+  return `${dateStr}-${randomStr}${timeStr}`;
 };
 
 const generateUUID = () => {
@@ -32,6 +35,8 @@ interface RentalCreateModalProps {
   initialType?: 'Lấy ngay' | 'Đặt trước';
 }
 
+const generateTransactionId = () => `TX${Date.now().toString().slice(-6)}`;
+
 export const RentalCreateModal: React.FC<RentalCreateModalProps> = ({ isOpen, onClose, initialType = 'Lấy ngay' }) => {
   const [step, setStep] = useState(1);
   const [rentalType, setRentalType] = useState<'Lấy ngay' | 'Đặt trước'>(initialType);
@@ -41,21 +46,53 @@ export const RentalCreateModal: React.FC<RentalCreateModalProps> = ({ isOpen, on
     return: format(addDays(new Date(), 1), 'yyyy-MM-dd')
   });
   const [notes, setNotes] = useState('');
-  const [selectedItems, setSelectedItems] = useState<(Product & { instanceId: string })[]>([]);
+  const [selectedItems, setSelectedItems] = useState<(Product & { instanceId: string; color: string; size: string })[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
+  const [activeCategory, setActiveCategory] = useState<string>('Tất cả');
 
-  const addItem = useCallback((product: Product) => {
+  // Group selected items for easier management in the UI
+  const groupedSelected = useMemo(() => {
+    const groups: Record<string, { 
+      product: Product & { instanceId: string; color: string; size: string }; 
+      instances: (Product & { instanceId: string; color: string; size: string })[] 
+    }> = {};
+
+    selectedItems.forEach(item => {
+      // Key includes all properties that define a "unique" group in the UI
+      const key = `${item.id}-${item.color}-${item.size}-${item.rentalPrice}-${item.deposit}`;
+      if (!groups[key]) {
+        groups[key] = { product: item, instances: [] };
+      }
+      groups[key].instances.push(item);
+    });
+
+    return Object.values(groups);
+  }, [selectedItems]);
+
+  const addItem = useCallback((product: Product, overrides?: Partial<Product & { color: string; size: string }>) => {
     const newItem = {
       ...product,
       instanceId: generateUUID(),
       color: product.colors[0],
-      size: product.sizes[0]
+      size: product.sizes[0],
+      ...overrides
     };
     setSelectedItems(prev => [...prev, newItem]);
   }, []);
 
-  const removeItem = (instanceId: string) => {
-    setSelectedItems(selectedItems.filter(item => item.instanceId !== instanceId));
+  const removeLastOfGroup = (productId: string, color: string, size: string, price: number, deposit: number) => {
+    const indexToRemove = [...selectedItems].reverse().findIndex(item => 
+      item.id === productId && 
+      item.color === color && 
+      item.size === size && 
+      item.rentalPrice === price && 
+      item.deposit === deposit
+    );
+
+    if (indexToRemove !== -1) {
+      const realIndex = selectedItems.length - 1 - indexToRemove;
+      setSelectedItems(prev => prev.filter((_, i) => i !== realIndex));
+    }
   };
 
   const updateItem = (instanceId: string, field: string, value: string | number) => {
@@ -64,65 +101,123 @@ export const RentalCreateModal: React.FC<RentalCreateModalProps> = ({ isOpen, on
     ));
   };
 
+  const [recordPayment, setRecordPayment] = useState(true);
+  const [paymentMethod, setPaymentMethod] = useState<Transaction['method']>('Tiền mặt');
+
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [completeError, setCompleteError] = useState<string | null>(null);
+
   if (!isOpen) return null;
 
-  const filteredProducts = MOCK_PRODUCTS.filter(p => 
-    !p.deletedAt && (
-      p.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
-      p.id.toLowerCase().includes(searchQuery.toLowerCase())
-    )
-  );
+  const filteredProducts = MOCK_PRODUCTS.filter(p => {
+    if (p.deletedAt) return false;
+    
+    const category = MOCK_CATEGORIES.find(c => c.id === p.categoryId);
+    const matchesCategory = activeCategory === 'Tất cả' || (category && category.name === activeCategory);
+    const matchesSearch = p.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
+                         p.id.toLowerCase().includes(searchQuery.toLowerCase());
+    
+    return matchesCategory && matchesSearch;
+  });
+
+  const categoriesList = Array.from(new Set(MOCK_CATEGORIES.map(c => c.name))).sort();
 
   const totalRental = selectedItems.reduce((sum, item) => sum + Number(item.rentalPrice || 0), 0);
   const totalDeposit = selectedItems.reduce((sum, item) => sum + Number(item.deposit || 0), 0);
 
-  const handleComplete = () => {
-    const randomId = generateRandomId();
-    const customerRandomId = generateUUID();
+  const handleComplete = async () => {
+    if (isSubmitting) return;
+    setIsSubmitting(true);
+    setCompleteError(null);
 
-    // Construct new order
-    const newOrder: RentalOrder = {
-      id: `DH${randomId}`,
-      customerId: customerRandomId,
-      customerName: customer.name,
-      customerPhone: customer.phone,
-      type: rentalType,
-      orderDate: new Date().toISOString().split('T')[0],
-      pickupDate: dates.pickup,
-      returnDate: dates.return,
-      rentalTotal: totalRental,
-      depositTotal: totalDeposit,
-      overdueFee: 0,
-      damageFee: 0,
-      grandTotal: totalRental + totalDeposit,
-      status: rentalType === 'Lấy ngay' ? 'Đã giao đồ' : 'Đã xác nhận',
-      paymentStatus: 'Chưa thanh toán',
-      staffName: 'Nhà Mị',
-      notes: notes,
-      items: selectedItems.map(item => ({
-        id: item.id,
-        name: item.name,
-        color: item.color,
-        size: item.size,
-        rentalPrice: item.rentalPrice,
-        deposit: item.deposit,
-        image: item.images[0]
-      }))
-    };
+    try {
+      const randomId = generateRandomId();
+      const existingCustomer = await import('../services/mockData').then(m => 
+        m.MOCK_CUSTOMERS.find(c => c.phone.replace(/[^0-9]/g, '') === customer.phone.replace(/[^0-9]/g, ''))
+      );
+      const customerIdToUse = existingCustomer ? existingCustomer.id : generateUUID();
+      const orderId = `DH${randomId}`;
 
-    addOrder(newOrder);
+      const items = selectedItems.map(p => {
+        // Find matching inventory item that is available
+        const invItem = MOCK_INVENTORY.find(i => 
+          i.productId === p.id && 
+          i.color === p.color && 
+          i.size === p.size && 
+          (i.status === 'Sẵn sàng' || i.quantity > 0)
+        );
 
-    // Simulate saving
-    onClose();
-    setStep(1);
-    setSelectedItems([]);
-    setCustomer({ name: '', phone: '' });
-    setNotes('');
+        return {
+          id: invItem ? invItem.id : p.id,
+          productId: p.id,
+          name: p.name,
+          color: p.color,
+          size: p.size,
+          rentalPrice: p.rentalPrice,
+          deposit: p.deposit,
+          image: p.images[0]
+        };
+      });
+
+      // Construct new order
+      const newOrder: RentalOrder = {
+        id: orderId,
+        customerId: customerIdToUse,
+        customerName: customer.name,
+        customerPhone: customer.phone,
+        type: rentalType,
+        orderDate: new Date().toISOString().split('T')[0],
+        pickupDate: dates.pickup,
+        returnDate: dates.return,
+        rentalTotal: totalRental,
+        depositTotal: totalDeposit,
+        overdueFee: 0,
+        damageFee: 0,
+        grandTotal: totalRental + totalDeposit,
+        status: rentalType === 'Lấy ngay' ? 'Đã giao đồ' : 'Đã xác nhận',
+        paymentStatus: 'Chưa thanh toán',
+        staffName: 'Nhà Mị',
+        notes: notes,
+        items: items
+      };
+
+      // If recording payment immediately
+      if (recordPayment && rentalType === 'Lấy ngay') {
+        const now = new Date();
+        const tx: Transaction = {
+          id: generateTransactionId(),
+          orderId: orderId,
+          type: 'Thu tiền thuê',
+          amount: totalRental + totalDeposit,
+          method: paymentMethod,
+          category: 'Doanh thu thuê',
+          description: `Thanh toán toán bộ đơn ${orderId} (Lấy ngay)`,
+          date: now.toLocaleString('vi-VN'),
+          status: 'Thành công'
+        };
+        
+        await addOrder(newOrder);
+        await import('../services/mockData').then(m => m.addTransaction(tx));
+      } else {
+        await addOrder(newOrder);
+      }
+
+      onClose();
+      setStep(1);
+      setSelectedItems([]);
+      setCustomer({ name: '', phone: '' });
+      setNotes('');
+    } catch (err) {
+      console.error("Order creation failed:", err);
+      setCompleteError(err instanceof Error ? err.message : "Có lỗi xảy ra khi tạo đơn hàng.");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="bg-white w-full max-w-4xl rounded-3xl shadow-2xl overflow-hidden flex h-[85vh] animate-in zoom-in-95 duration-200">
+      <div className="bg-white w-full max-w-6xl rounded-3xl shadow-2xl overflow-hidden flex h-[85vh] animate-in zoom-in-95 duration-200">
         {/* Left Sidebar - Steps */}
         <div className="w-64 bg-slate-50 border-r border-slate-100 p-8 flex flex-col">
           <div className="mb-8">
@@ -291,85 +386,198 @@ export const RentalCreateModal: React.FC<RentalCreateModalProps> = ({ isOpen, on
                         className="w-full pl-10 pr-4 py-2 bg-slate-50 border-none rounded-xl text-sm focus:ring-2 focus:ring-pink-500 transition-all"
                       />
                     </div>
-                    <div className="flex-1 overflow-y-auto pr-2 space-y-2">
-                      {filteredProducts.map(product => (
-                        <div key={product.id} className="p-3 bg-white border border-slate-100 rounded-2xl flex items-center gap-4 hover:border-pink-200 hover:bg-pink-50/30 transition-all group">
-                          <img src={product.images[0]} className="w-12 h-16 object-cover rounded-lg" />
-                          <div className="flex-1 min-w-0">
-                            <p className="text-sm font-bold text-slate-900 truncate">{product.name}</p>
-                            <p className="text-xs text-slate-500">{formatCurrency(product.rentalPrice)}</p>
-                          </div>
-                          <button 
-                            onClick={() => addItem(product)}
-                            className="p-2 bg-slate-50 text-slate-400 rounded-xl group-hover:bg-pink-500 group-hover:text-white transition-all"
-                          >
-                            <Plus size={18} />
-                          </button>
-                        </div>
+
+                    {/* Category Tabs */}
+                    <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+                      <button
+                        onClick={() => setActiveCategory('Tất cả')}
+                        className={cn(
+                          "px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest whitespace-nowrap transition-all border",
+                          activeCategory === 'Tất cả'
+                            ? "bg-pink-600 text-white border-pink-600 shadow-md shadow-pink-100"
+                            : "bg-white text-slate-500 border-slate-200 hover:border-pink-300 hover:text-pink-500"
+                        )}
+                      >
+                        Tất cả
+                      </button>
+                      {categoriesList.map(cat => (
+                        <button
+                          key={cat}
+                          onClick={() => setActiveCategory(cat)}
+                          className={cn(
+                            "px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest whitespace-nowrap transition-all border",
+                            activeCategory === cat
+                              ? "bg-pink-600 text-white border-pink-600 shadow-md shadow-pink-100"
+                              : "bg-white text-slate-500 border-slate-200 hover:border-pink-300 hover:text-pink-500"
+                          )}
+                        >
+                          {cat}
+                        </button>
                       ))}
+                    </div>
+
+                    <div className="flex-1 overflow-y-auto pr-2">
+                      <div className="grid grid-cols-2 lg:grid-cols-3 gap-4 pb-4">
+                        {filteredProducts.map(product => {
+                          const countInOrder = selectedItems.filter(item => item.id === product.id).length;
+                          return (
+                            <div 
+                              key={product.id} 
+                              onClick={() => addItem(product)}
+                              className={cn(
+                                "relative bg-white border rounded-2xl overflow-hidden flex flex-col group cursor-pointer transition-all duration-200",
+                                countInOrder > 0 ? "border-pink-500 ring-1 ring-pink-500/20" : "border-slate-100 hover:border-pink-200 hover:shadow-lg hover:shadow-pink-50"
+                              )}
+                            >
+                              <div className="aspect-[3/4] overflow-hidden relative">
+                                <img src={product.images[0]} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+                                <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
+                                
+                                {countInOrder > 0 && (
+                                  <div className="absolute top-2 right-2 w-6 h-6 bg-pink-600 text-white rounded-full flex items-center justify-center text-[10px] font-black shadow-lg animate-in zoom-in duration-300">
+                                    {countInOrder}
+                                  </div>
+                                )}
+                              </div>
+                              <div className="p-2.5">
+                                <p className="text-[11px] font-bold text-slate-900 truncate leading-tight mb-1">{product.name}</p>
+                                <div className="flex items-center justify-between">
+                                  <span className="text-[10px] font-black text-pink-600 font-mono italic">
+                                    {formatCurrency(product.rentalPrice)}
+                                  </span>
+                                  <div className="w-5 h-5 bg-pink-50 text-pink-600 rounded-lg flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                                    <Plus size={10} />
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
                     </div>
                   </div>
 
                   {/* Selected Items */}
-                  <div className="w-80 flex flex-col gap-4">
-                    <h5 className="text-xs font-bold text-slate-500 uppercase tracking-wider">Đã chọn ({selectedItems.length})</h5>
-                    <div className="flex-1 overflow-y-auto pr-2 space-y-3">
+                  <div className="w-[420px] flex flex-col gap-4 border-l border-slate-100 pl-6 h-full">
+                    <div className="flex items-center justify-between">
+                      <h5 className="text-xs font-bold text-slate-500 uppercase tracking-wider">Đã chọn ({selectedItems.length})</h5>
+                      {selectedItems.length > 0 && (
+                        <button 
+                          onClick={() => setSelectedItems([])}
+                          className="text-[10px] font-black text-rose-500 hover:text-rose-600 transition-colors uppercase tracking-widest flex items-center gap-1 group"
+                        >
+                          <Trash2 size={12} className="group-hover:rotate-12 transition-transform" />
+                          Xóa tất cả
+                        </button>
+                      )}
+                    </div>
+                    
+                    <div className="flex-1 overflow-y-auto pr-2 space-y-2">
                       {selectedItems.length === 0 ? (
-                        <div className="h-full flex flex-col items-center justify-center text-slate-300 border-2 border-dashed border-slate-100 rounded-3xl">
-                          <Package size={40} className="mb-2" />
-                          <p className="text-xs font-medium">Chưa có sản phẩm</p>
+                        <div className="h-full flex flex-col items-center justify-center text-slate-300 border-2 border-dashed border-slate-100 rounded-3xl p-8 text-center">
+                          <Package size={48} className="mb-4 opacity-20" />
+                          <p className="text-sm font-bold text-slate-400">Giỏ hàng đang trống</p>
+                          <p className="text-[10px] text-slate-400 mt-1 max-w-[150px]">Chọn các trang phục bên trái để thêm vào đơn hàng</p>
                         </div>
                       ) : (
-                        selectedItems.map(item => (
-                          <div key={item.instanceId} className="p-3 bg-slate-50 rounded-2xl relative group">
-                            <button 
-                              onClick={() => removeItem(item.instanceId)}
-                              className="absolute -top-2 -right-2 w-6 h-6 bg-white border border-slate-100 text-slate-400 hover:text-rose-500 rounded-full flex items-center justify-center shadow-sm opacity-0 group-hover:opacity-100 transition-all"
-                            >
-                              <X size={14} />
-                            </button>
-                            <div className="flex gap-3">
-                              <img src={item.images[0]} className="w-10 h-14 object-cover rounded-lg" />
-                              <div className="flex-1 min-w-0">
-                                <p className="text-xs font-bold text-slate-900 truncate">{item.name}</p>
-                                <div className="flex gap-2 mt-1">
-                                  <select className="text-[10px] bg-white border-none rounded px-1 py-0.5 focus:ring-0">
-                                    {item.colors.map((c: string) => <option key={c}>{c}</option>)}
-                                  </select>
-                                  <select className="text-[10px] bg-white border-none rounded px-1 py-0.5 focus:ring-0">
-                                    {item.sizes.map((s: string) => <option key={s}>{s}</option>)}
-                                  </select>
+                        groupedSelected.map((group) => {
+                          const item = group.product;
+                          const quantity = group.instances.length;
+                          
+                          return (
+                            <div key={`${item.id}-${item.color}-${item.size}-${item.rentalPrice}-${item.deposit}`} className="bg-white border border-slate-100 rounded-xl p-2 hover:border-pink-200 transition-all group/item shadow-sm relative">
+                              <div className="flex gap-3">
+                                {/* Thumbnail */}
+                                <div className="relative shrink-0">
+                                  <img src={item.images[0]} className="w-10 h-14 object-cover rounded-lg shadow-sm" />
+                                  <div className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-slate-900 text-white rounded-full flex items-center justify-center text-[9px] font-black border-2 border-white">
+                                    {quantity}
+                                  </div>
                                 </div>
-                                <div className="grid grid-cols-2 gap-2 mt-2">
-                                  <div className="space-y-0.5">
-                                    <label className="text-[8px] font-bold text-slate-400 uppercase">Tiền thuê</label>
-                                    <div className="relative">
+
+                                {/* Content */}
+                                <div className="flex-1 min-w-0">
+                                  <div className="flex items-center justify-between mb-1">
+                                    <p className="text-[11px] font-black text-slate-900 truncate leading-tight flex-1">{item.name}</p>
+                                    <button 
+                                      onClick={() => setSelectedItems(prev => prev.filter(i => 
+                                        !(i.id === item.id && i.color === item.color && i.size === item.size && 
+                                          i.rentalPrice === item.rentalPrice && i.deposit === item.deposit)
+                                      ))}
+                                      className="text-slate-300 hover:text-rose-500 ml-2"
+                                    >
+                                      <X size={12} />
+                                    </button>
+                                  </div>
+
+                                  <div className="flex items-center gap-2 mb-1.5">
+                                    <select 
+                                      className="text-[9px] font-bold bg-slate-50 border-none rounded px-1.5 py-0.5 focus:ring-0"
+                                      value={item.color}
+                                      onChange={(e) => {
+                                        group.instances.forEach(ins => updateItem(ins.instanceId, 'color', e.target.value));
+                                      }}
+                                    >
+                                      {item.colors.map((c: string) => <option key={c} value={c}>{c}</option>)}
+                                    </select>
+                                    <select 
+                                      className="text-[9px] font-bold bg-slate-50 border-none rounded px-1.5 py-0.5 focus:ring-0"
+                                      value={item.size}
+                                      onChange={(e) => {
+                                        group.instances.forEach(ins => updateItem(ins.instanceId, 'size', e.target.value));
+                                      }}
+                                    >
+                                      {item.sizes.map((s: string) => <option key={s} value={s}>{s}</option>)}
+                                    </select>
+
+                                    <div className="flex items-center bg-slate-50 rounded px-1 py-0.5 ml-auto border border-slate-100">
+                                      <button 
+                                        onClick={() => removeLastOfGroup(item.id, item.color, item.size, item.rentalPrice, item.deposit)}
+                                        className="p-0.5 hover:text-pink-600 text-slate-400"
+                                      >
+                                        <Minus size={10} />
+                                      </button>
+                                      <span className="w-5 text-[9px] font-black text-center">{quantity}</span>
+                                      <button 
+                                        onClick={() => addItem(item, { color: item.color, size: item.size, rentalPrice: item.rentalPrice, deposit: item.deposit })}
+                                        className="p-0.5 hover:text-pink-600 text-slate-400"
+                                      >
+                                        <Plus size={10} />
+                                      </button>
+                                    </div>
+                                  </div>
+
+                                  <div className="flex items-center gap-3">
+                                    <div className="flex-1 flex items-center gap-1.5 bg-pink-50/50 px-2 py-0.5 rounded border border-pink-100/50">
+                                      <span className="text-[8px] font-bold text-pink-400 uppercase">Thuê:</span>
                                       <input 
                                         type="number" 
                                         value={item.rentalPrice}
-                                        onChange={(e) => updateItem(item.instanceId, 'rentalPrice', parseInt(e.target.value) || 0)}
-                                        className="w-full pl-1.5 pr-4 py-1 bg-white border-none rounded text-[10px] font-bold text-pink-600 focus:ring-1 focus:ring-pink-500"
+                                        onChange={(e) => {
+                                          const val = parseInt(e.target.value) || 0;
+                                          group.instances.forEach(ins => updateItem(ins.instanceId, 'rentalPrice', val));
+                                        }}
+                                        className="w-full bg-transparent border-none p-0 text-[10px] font-black text-pink-600 focus:ring-0"
                                       />
-                                      <span className="absolute right-1 top-1/2 -translate-y-1/2 text-[8px] text-slate-400">đ</span>
                                     </div>
-                                  </div>
-                                  <div className="space-y-0.5">
-                                    <label className="text-[8px] font-bold text-slate-400 uppercase">Tiền cọc</label>
-                                    <div className="relative">
+                                    <div className="flex-1 flex items-center gap-1.5 bg-slate-50 px-2 py-0.5 rounded border border-slate-100/50">
+                                      <span className="text-[8px] font-bold text-slate-400 uppercase">Cọc:</span>
                                       <input 
                                         type="number" 
                                         value={item.deposit}
-                                        onChange={(e) => updateItem(item.instanceId, 'deposit', parseInt(e.target.value) || 0)}
-                                        className="w-full pl-1.5 pr-4 py-1 bg-white border-none rounded text-[10px] font-bold text-slate-900 focus:ring-1 focus:ring-pink-500"
+                                        onChange={(e) => {
+                                          const val = parseInt(e.target.value) || 0;
+                                          group.instances.forEach(ins => updateItem(ins.instanceId, 'deposit', val));
+                                        }}
+                                        className="w-full bg-transparent border-none p-0 text-[10px] font-black text-slate-700 focus:ring-0"
                                       />
-                                      <span className="absolute right-1 top-1/2 -translate-y-1/2 text-[8px] text-slate-400">đ</span>
                                     </div>
                                   </div>
                                 </div>
                               </div>
                             </div>
-                          </div>
-                        ))
+                          );
+                        })
                       )}
                     </div>
                   </div>
@@ -410,25 +618,37 @@ export const RentalCreateModal: React.FC<RentalCreateModalProps> = ({ isOpen, on
 
                   <div className="space-y-3">
                     <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Sản phẩm ({selectedItems.length})</p>
-                    <div className="space-y-2">
-                      {selectedItems.map(item => (
-                        <div key={item.instanceId} className="flex items-center justify-between text-xs">
-                          <div className="flex flex-col">
-                            <span className="text-slate-600 truncate mr-4">{item.name}</span>
-                            <span className="text-[10px] text-slate-400">{item.color}, {item.size}</span>
-                          </div>
-                          <div className="flex items-center gap-4">
-                            <div className="text-right">
-                              <p className="text-[8px] text-slate-400 uppercase">Thuê</p>
-                              <span className="font-bold text-slate-900">{formatCurrency(item.rentalPrice)}</span>
+                    <div className="space-y-3">
+                      {groupedSelected.map((group) => {
+                        const item = group.product;
+                        const quantity = group.instances.length;
+                        return (
+                          <div key={`${item.id}-${item.color}-${item.size}-${item.rentalPrice}-${item.deposit}`} className="flex items-center justify-between text-xs bg-white p-2 rounded-xl border border-slate-100 shadow-sm">
+                            <div className="flex items-center gap-3">
+                              <div className="relative">
+                                <img src={item.images[0]} className="w-8 h-10 object-cover rounded-lg" />
+                                <div className="absolute -top-1.5 -right-1.5 w-4 h-4 bg-slate-900 text-white rounded-full flex items-center justify-center text-[8px] font-black">
+                                  {quantity}
+                                </div>
+                              </div>
+                              <div className="flex flex-col">
+                                <span className="text-slate-900 font-bold truncate max-w-[120px]">{item.name}</span>
+                                <span className="text-[10px] text-slate-400">{item.color} • {item.size}</span>
+                              </div>
                             </div>
-                            <div className="text-right">
-                              <p className="text-[8px] text-slate-400 uppercase">Cọc</p>
-                              <span className="font-bold text-slate-900">{formatCurrency(item.deposit)}</span>
+                            <div className="flex items-center gap-4">
+                              <div className="text-right">
+                                <p className="text-[8px] text-slate-400 uppercase">Thuê</p>
+                                <span className="font-bold text-pink-600">{formatCurrency(item.rentalPrice * quantity)}</span>
+                              </div>
+                              <div className="text-right">
+                                <p className="text-[8px] text-slate-400 uppercase">Cọc</p>
+                                <span className="font-bold text-slate-900">{formatCurrency(item.deposit * quantity)}</span>
+                              </div>
                             </div>
                           </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </div>
 
@@ -442,7 +662,48 @@ export const RentalCreateModal: React.FC<RentalCreateModalProps> = ({ isOpen, on
                     />
                   </div>
 
-                  <div className="pt-4 border-t border-slate-200 space-y-2">
+                  <div className="pt-4 border-t border-slate-200 space-y-4">
+                    {rentalType === 'Lấy ngay' && (
+                      <div className="bg-indigo-50 p-4 rounded-2xl border border-indigo-100 space-y-3">
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-2">
+                            <input 
+                              type="checkbox" 
+                              id="recordPayment"
+                              checked={recordPayment}
+                              onChange={(e) => setRecordPayment(e.target.checked)}
+                              className="w-4 h-4 text-indigo-600 rounded focus:ring-indigo-500"
+                            />
+                            <label htmlFor="recordPayment" className="text-xs font-bold text-indigo-900">Ghi nhận thanh toán ngay</label>
+                          </div>
+                          <span className="text-[10px] font-bold text-indigo-500 uppercase tracking-widest">Khuyên dùng</span>
+                        </div>
+                        
+                        {recordPayment && (
+                          <div className="grid grid-cols-2 gap-3 animate-in fade-in slide-in-from-top-1">
+                            <div className="space-y-1">
+                              <label className="text-[8px] font-bold text-indigo-400 uppercase">Hình thức</label>
+                              <select 
+                                value={paymentMethod}
+                                onChange={(e) => setPaymentMethod(e.target.value as Transaction['method'])}
+                                className="w-full px-3 py-1.5 bg-white border-none rounded-xl text-[10px] font-bold focus:ring-1 focus:ring-indigo-500"
+                              >
+                                <option value="Tiền mặt">Tiền mặt</option>
+                                <option value="Chuyển khoản">Chuyển khoản</option>
+                                <option value="QR Ngân hàng">QR Bank</option>
+                              </select>
+                            </div>
+                            <div className="space-y-1">
+                              <label className="text-[8px] font-bold text-indigo-400 uppercase">Số tiền</label>
+                              <div className="px-3 py-1.5 bg-white rounded-xl text-[10px] font-bold text-indigo-600">
+                                {formatCurrency(totalRental + totalDeposit)}
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
                     <div className="flex justify-between text-sm">
                       <span className="text-slate-500">Tổng tiền thuê:</span>
                       <span className="font-bold text-pink-600">{formatCurrency(totalRental)}</span>
@@ -460,6 +721,20 @@ export const RentalCreateModal: React.FC<RentalCreateModalProps> = ({ isOpen, on
                     Vui lòng kiểm tra kỹ các thông tin trước khi xác nhận. Sau khi xác nhận, trạng thái kho của các sản phẩm sẽ được cập nhật tự động.
                   </p>
                 </div>
+
+                {completeError && (
+                  <div className="p-4 bg-rose-50 rounded-2xl border border-rose-100 flex items-start gap-3 animate-in shake duration-300 shadow-sm shadow-rose-100">
+                    <X size={18} className="text-rose-600 mt-0.5" />
+                    <div className="flex-1">
+                      <p className="text-[10px] text-rose-700 font-bold leading-relaxed uppercase tracking-wider mb-1">
+                        Lỗi hệ thống
+                      </p>
+                      <p className="text-[11px] text-rose-600 font-medium leading-relaxed">
+                        {completeError}
+                      </p>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -473,11 +748,11 @@ export const RentalCreateModal: React.FC<RentalCreateModalProps> = ({ isOpen, on
             </button>
             <button 
               onClick={() => step < 3 ? setStep(step + 1) : handleComplete()}
-              disabled={step === 2 && selectedItems.length === 0}
+              disabled={(step === 2 && selectedItems.length === 0) || isSubmitting}
               className="px-8 py-2.5 bg-slate-900 text-white rounded-xl text-sm font-bold hover:bg-slate-800 transition-all flex items-center gap-2 disabled:opacity-50"
             >
-              {step === 3 ? "Xác nhận & Hoàn tất" : "Tiếp tục"}
-              <ChevronRight size={18} />
+              {isSubmitting ? "Đang xử lý..." : step === 3 ? "Xác nhận & Hoàn tất" : "Tiếp tục"}
+              {!isSubmitting && <ChevronRight size={18} />}
             </button>
           </footer>
         </div>

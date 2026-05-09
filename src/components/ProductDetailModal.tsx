@@ -12,10 +12,15 @@ import {
   Calendar,
   ChevronRight,
   TrendingUp,
-  History
+  History,
+  Sparkles,
+  Wand2,
+  Loader2
 } from 'lucide-react';
+import { motion, AnimatePresence } from 'motion/react';
 import { Product } from '../types';
 import { MOCK_INVENTORY, MOCK_CATEGORIES, deleteProduct } from '../services/mockData';
+import { getStylistAdvice } from '../services/geminiService';
 import { formatCurrency, cn } from '../lib/utils';
 import { StatusBadge } from './StatusBadge';
 
@@ -33,8 +38,18 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   onEdit 
 }) => {
   const [showConfirmDelete, setShowConfirmDelete] = React.useState(false);
+  const [aiAdvice, setAiAdvice] = React.useState<string | null>(null);
+  const [isLoadingAdvice, setIsLoadingAdvice] = React.useState(false);
 
   if (!isOpen || !product) return null;
+
+  const handleGetAIAidvice = async () => {
+    if (isLoadingAdvice) return;
+    setIsLoadingAdvice(true);
+    const advice = await getStylistAdvice(product);
+    setAiAdvice(advice || "Không thể lấy thông tin tư vấn.");
+    setIsLoadingAdvice(false);
+  };
 
   const category = MOCK_CATEGORIES.find(c => c.id === product.categoryId);
   const inventoryItems = MOCK_INVENTORY.filter(item => item.productId === product.id);
@@ -201,6 +216,80 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                     <p className="text-2xl font-black text-slate-300">{formatCurrency(product.salePrice)}</p>
                   </div>
                 )}
+              </div>
+            </div>
+
+            {/* AI Stylist & Fashion Consultant */}
+            <div className="p-6 bg-gradient-to-br from-indigo-50 to-pink-50 rounded-3xl border border-indigo-100 shadow-sm relative overflow-hidden">
+              <div className="absolute -top-6 -right-6 text-indigo-200 opacity-20 transform rotate-12">
+                <Sparkles size={120} />
+              </div>
+              
+              <div className="flex items-center justify-between mb-6 relative z-10">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center text-white shadow-lg shadow-indigo-200">
+                    <Wand2 size={20} />
+                  </div>
+                  <div>
+                    <h4 className="font-bold text-indigo-900">AI Stylist & Tư vấn Thời trang</h4>
+                    <p className="text-[10px] text-indigo-400 font-bold uppercase tracking-widest">Powered by Gemini AI</p>
+                  </div>
+                </div>
+                
+                {!aiAdvice && !isLoadingAdvice && (
+                  <button 
+                    onClick={handleGetAIAidvice}
+                    className="px-4 py-2 bg-indigo-600 text-white rounded-xl text-xs font-bold shadow-lg shadow-indigo-100 hover:bg-indigo-700 transition-all flex items-center gap-2 group"
+                  >
+                    <span>Lấy tư vấn</span>
+                    <Sparkles size={14} className="group-hover:animate-pulse" />
+                  </button>
+                )}
+              </div>
+
+              <div className="relative z-10">
+                <AnimatePresence mode="wait">
+                  {isLoadingAdvice ? (
+                    <motion.div 
+                      key="loading"
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -10 }}
+                      className="flex flex-col items-center justify-center py-8 space-y-4"
+                    >
+                      <Loader2 size={32} className="text-indigo-600 animate-spin" />
+                      <p className="text-sm font-medium text-indigo-400 italic">Mị đang nghiên cứu phong cách cho sản phẩm này...</p>
+                    </motion.div>
+                  ) : aiAdvice ? (
+                    <motion.div 
+                      key="content"
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      className="bg-white/80 backdrop-blur-md p-5 rounded-2xl border border-indigo-50 shadow-inner"
+                    >
+                      <div className="prose prose-sm prose-indigo max-w-none">
+                        <div className="text-sm text-slate-700 leading-relaxed whitespace-pre-line font-medium">
+                          {aiAdvice}
+                        </div>
+                      </div>
+                      <div className="mt-4 flex justify-end">
+                        <button 
+                          onClick={handleGetAIAidvice}
+                          className="text-[10px] font-bold text-indigo-400 hover:text-indigo-600 flex items-center gap-1 transition-colors"
+                        >
+                          <TrendingUp size={12} />
+                          Cập nhật tư vấn mới
+                        </button>
+                      </div>
+                    </motion.div>
+                  ) : (
+                    <div className="text-center py-4">
+                      <p className="text-sm text-indigo-400/60 italic font-medium">
+                        "Hãy để Mị giúp khách hàng biến hóa phong cách hoàn hảo nhất."
+                      </p>
+                    </div>
+                  )}
+                </AnimatePresence>
               </div>
             </div>
 

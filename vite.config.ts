@@ -23,21 +23,28 @@ export default defineConfig(({ mode }) => {
           short_name: 'Tiệm Nhà Mị',
           description: 'Hệ thống quản lý tiệm cho thuê trang phục chuyên nghiệp',
           theme_color: '#ec4899',
+          background_color: '#ffffff',
+          display: 'standalone',
+          start_url: '/',
           icons: [
             {
               src: 'https://placehold.co/192x192/ec4899/white?text=M',
               sizes: '192x192',
-              type: 'image/png'
+              type: 'image/png',
+              purpose: 'any maskable'
             },
             {
               src: 'https://placehold.co/512x512/ec4899/white?text=M',
               sizes: '512x512',
-              type: 'image/png'
+              type: 'image/png',
+              purpose: 'any maskable'
             }
           ]
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          cleanupOutdatedCaches: true,
+          maximumFileSizeToCacheInBytes: 4000000,
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
@@ -74,7 +81,11 @@ export default defineConfig(({ mode }) => {
       // Do not modifyâfile watching is disabled to prevent flickering during agent edits.
       port: 3000,
       host: '0.0.0.0',
-      hmr: process.env.DISABLE_HMR !== 'true',
+      strictPort: true,
+      hmr: process.env.DISABLE_HMR === 'true' ? false : {
+        overlay: false,
+        timeout: 5000,
+      },
     },
   };
 });

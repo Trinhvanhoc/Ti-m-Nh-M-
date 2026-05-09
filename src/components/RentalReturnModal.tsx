@@ -11,9 +11,10 @@ import {
   QrCode,
   Printer
 } from 'lucide-react';
-import { RentalOrder } from '../types';
+import { RentalOrder, Transaction } from '../types';
 import { formatCurrency } from '../lib/utils';
 import { QRScanner } from './QRScanner';
+import { addTransaction, updateOrder } from '../services/mockData';
 
 interface RentalReturnModalProps {
   isOpen: boolean;
@@ -36,21 +37,66 @@ export const RentalReturnModal: React.FC<RentalReturnModalProps> = ({
 
   if (!isOpen || !order) return null;
 
-  const handleReturn = () => {
+  const refundAmountValue = order.depositTotal - damageFee - (order.overdueFee || 0);
+
+  const handleReturn = async () => {
     setIsSaving(true);
-    // Simulate API call
-    setTimeout(() => {
-      setIsSaving(false);
+    try {
+      // 1. Update order status
+      const updatedOrder: RentalOrder = {
+        ...order,
+        status: 'Hoàn tất',
+        actualReturnDate: new Date().toISOString().split('T')[0],
+        damageFee: damageFee,
+        notes: notes ? `${order.notes || ''}\n[Trả đồ]: ${notes}` : order.notes,
+        returnStatus: damageFee > 0 ? 'Trả có hư hỏng' : 'Đã trả'
+      };
+      await updateOrder(updatedOrder);
+
+      // 2. Create damage fee transaction if any
+      if (damageFee > 0) {
+        const damageTx: Transaction = {
+          id: `TXD${Date.now().toString().slice(-6)}`,
+          orderId: order.id,
+          type: 'Thu phụ thu',
+          amount: damageFee,
+          method: 'Tiền mặt', // Default info
+          category: 'Đền bù',
+          description: `Phí hư hại đơn ${order.id}: ${notes}`,
+          date: new Date().toLocaleString('vi-VN'),
+          status: 'Thành công'
+        };
+        await addTransaction(damageTx);
+      }
+
+      // 3. Create refund transaction if any
+      if (refundAmountValue > 0) {
+        const refundTx: Transaction = {
+          id: `TXR${Date.now().toString().slice(-6)}`,
+          orderId: order.id,
+          type: 'Hoàn cọc',
+          amount: refundAmountValue,
+          method: 'Tiền mặt',
+          category: 'Tiền cọc',
+          description: `Hoàn cọc đơn ${order.id}`,
+          date: new Date().toLocaleString('vi-VN'),
+          status: 'Thành công'
+        };
+        await addTransaction(refundTx);
+      }
+
       setShowSuccess(true);
-      // We don't auto-close if success so user can see or print
-    }, 1000);
+    } catch (error) {
+      console.error("Return processing failed:", error);
+      alert("Cỗ lỗi xảy ra khi xử lý trả đồ.");
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handlePrint = () => {
     window.print();
   };
-
-  const refundAmount = order.depositTotal - damageFee - (order.overdueFee || 0);
 
   return (
     <>
@@ -153,14 +199,20 @@ export const RentalReturnModal: React.FC<RentalReturnModalProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-50">
-                  <tr>
-                    <td className="px-4 py-3">
-                      <p className="font-bold text-slate-900">Áo dài cách tân Cổ Ngọc</p>
-                      <p className="text-[10px] text-slate-400">SKU: ADCT-HONG-S-01</p>
-                    </td>
-                    <td className="px-4 py-3 text-center font-medium text-slate-600">S</td>
-                    <td className="px-4 py-3 text-right font-bold text-slate-900">{formatCurrency(250000)}</td>
-                  </tr>
+                  {order.items && order.items.length > 0 ? order.items.map((item, idx) => (
+                    <tr key={idx}>
+                      <td className="px-4 py-3">
+                        <p className="font-bold text-slate-900">{item.name}</p>
+                        <p className="text-[10px] text-slate-400">{item.color} / Size {item.size}</p>
+                      </td>
+                      <td className="px-4 py-3 text-center font-medium text-slate-600">{item.size}</td>
+                      <td className="px-4 py-3 text-right font-bold text-slate-900">{formatCurrency(item.deposit)}</td>
+                    </tr>
+                  )) : (
+                    <tr>
+                      <td colSpan={3} className="px-4 py-3 text-center text-slate-400 italic">Không có chi tiết sản phẩm</td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>
@@ -214,7 +266,7 @@ export const RentalReturnModal: React.FC<RentalReturnModalProps> = ({
               )}
               <div className="pt-3 border-t border-emerald-200 flex justify-between items-center">
                 <span className="text-emerald-800 font-bold">Tiền hoàn trả khách:</span>
-                <span className="text-xl font-black text-emerald-600">{formatCurrency(refundAmount - order.overdueFee)}</span>
+                <span className="text-xl font-black text-emerald-600">{formatCurrency(refundAmountValue)}</span>
               </div>
             </div>
           </div>
@@ -301,7 +353,7 @@ export const RentalReturnModal: React.FC<RentalReturnModalProps> = ({
           <div className="h-px bg-slate-400 my-2"></div>
           <div className="flex justify-between items-center pt-2">
             <span className="text-sm font-black uppercase">Tiền hoàn trả:</span>
-            <span className="text-xl font-black text-emerald-600">{formatCurrency(refundAmount)}</span>
+            <span className="text-xl font-black text-emerald-600">{formatCurrency(refundAmountValue)}</span>
           </div>
         </div>
         

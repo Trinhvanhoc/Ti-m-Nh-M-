@@ -151,9 +151,9 @@ export const Dashboard: React.FC = () => {
               <option>Tuần trước</option>
             </select>
           </div>
-          <div className="h-[300px] w-full min-h-[300px]">
-            <ResponsiveContainer width="100%" height="100%" debounce={100}>
-              <AreaChart data={REVENUE_DATA}>
+          <div className="h-[300px] w-full min-h-[300px] relative">
+            <ResponsiveContainer width="100%" height="100%" debounce={50}>
+              <AreaChart data={REVENUE_DATA} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                 <defs>
                   <linearGradient id="colorValue" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="5%" stopColor="#ec4899" stopOpacity={0.1}/>

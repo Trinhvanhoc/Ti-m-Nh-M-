@@ -59,6 +59,7 @@ export interface Customer {
 
 export interface RentalOrderItem {
   id: string;
+  productId?: string;
   name: string;
   color: string;
   size: string;

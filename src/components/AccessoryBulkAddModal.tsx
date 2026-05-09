@@ -11,7 +11,7 @@ import {
   AlertCircle,
   Hash
 } from 'lucide-react';
-import { MOCK_CATEGORIES, addProductsBulk, addInventoryItemsBulk, checkProductExists } from '../services/mockData';
+import { MOCK_CATEGORIES, addProductsBulk, addInventoryItemsBulk } from '../services/mockData';
 import { Product, InventoryItem } from '../types';
 
 interface AccessoryBulkAddModalProps {
@@ -50,25 +50,7 @@ export const AccessoryBulkAddModal: React.FC<AccessoryBulkAddModalProps> = ({
     const baseName = formData.baseName || 'Phụ kiện';
     const prefix = formData.prefix || 'PK';
     
-    const duplicates: string[] = [];
-
-    // Check for potential duplicates first
-    for (let i = 0; i < count; i++) {
-      const num = (start + i).toString().padStart(3, '0');
-      const id = `${prefix}${num}`;
-      if (checkProductExists(id)) {
-        duplicates.push(id);
-      }
-    }
-
-    if (duplicates.length > 0) {
-      setError(`Các mã sau đã tồn tại: ${duplicates.join(', ')}. Vui lòng đổi mã bắt đầu hoặc tiền tố.`);
-      setIsSaving(false);
-      return;
-    }
-
     const newProducts: Product[] = [];
-    const newInventory: InventoryItem[] = [];
 
     for (let i = 0; i < count; i++) {
       const num = (start + i).toString().padStart(3, '0');
@@ -93,25 +75,25 @@ export const AccessoryBulkAddModal: React.FC<AccessoryBulkAddModalProps> = ({
       };
 
       newProducts.push(product);
-
-      // Also create 1 inventory item for each new accessory model
-      newInventory.push({
-        id: `${product.id}-ITEM-1`,
-        productId: product.id,
-        color: 'Phổ thông',
-        size: 'Free size',
-        sku: `${product.id}-001`,
-        status: 'Sẵn sàng',
-        quality: 'Mới',
-        rentalCount: 0
-      });
     }
 
-    // Bulk write
-    await Promise.all([
-      addProductsBulk(newProducts),
-      addInventoryItemsBulk(newInventory)
-    ]);
+    // 1. Add products and get their final (potentially suffixed) IDs
+    const savedProducts = await addProductsBulk(newProducts);
+    
+    // 2. Create inventory items using final product IDs
+    const newInventory: InventoryItem[] = savedProducts.map(product => ({
+      id: `${product.id}-ITEM-1`,
+      productId: product.id,
+      color: 'Phổ thông',
+      size: 'Free size',
+      sku: `${product.id}-001`,
+      status: 'Sẵn sàng',
+      quality: 'Mới',
+      rentalCount: 0
+    }));
+
+    // 3. Add inventory items
+    await addInventoryItemsBulk(newInventory);
 
     setIsSaving(false);
     setShowSuccess(true);

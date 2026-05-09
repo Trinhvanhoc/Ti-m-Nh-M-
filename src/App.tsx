@@ -19,7 +19,7 @@ import { Bell, Search, User, LogOut, Loader2, Cloud, ShieldCheck, AlertTriangle,
 import { auth, logout } from './services/firebase';
 import { onAuthStateChanged, User as FirebaseUser } from 'firebase/auth';
 import { Login } from './components/Login';
-import { startAppSync, stopAppSync } from './services/mockData';
+import { startAppSync, stopAppSync, DATA_CHANGE_EVENT, getQuotaExceeded } from './services/mockData';
 import { cn } from './lib/utils';
 
 const OWNER_EMAIL = 'trinhhoc279abc1@gmail.com';
@@ -30,13 +30,16 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [isUnauthorized, setIsUnauthorized] = useState(false);
+  const [quotaExceeded, setQuotaExceeded] = useState(getQuotaExceeded());
 
   useEffect(() => {
     const handleOnline = () => setIsOnline(true);
     const handleOffline = () => setIsOnline(false);
+    const handleDataChange = () => setQuotaExceeded(getQuotaExceeded());
 
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
+    window.addEventListener(DATA_CHANGE_EVENT, handleDataChange);
 
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       if (currentUser && currentUser.email !== OWNER_EMAIL) {
@@ -59,6 +62,7 @@ export default function App() {
     return () => {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
+      window.removeEventListener(DATA_CHANGE_EVENT, handleDataChange);
       unsubscribe();
       stopAppSync();
     };
@@ -148,14 +152,21 @@ export default function App() {
                 </>
               )}
             </div>
-            {isOnline && (
+            {isOnline && !quotaExceeded && (
               <div className="hidden lg:flex items-center gap-2 px-3 py-1.5 bg-blue-50 text-blue-600 rounded-full border border-blue-100 animate-in fade-in transition-all">
                 <Cloud size={14} />
                 <span className="text-[10px] font-black uppercase tracking-wider">Cloud Connected</span>
               </div>
             )}
+
+            {isOnline && quotaExceeded && (
+              <div className="hidden lg:flex items-center gap-2 px-3 py-1.5 bg-amber-50 text-amber-600 rounded-full border border-amber-100 animate-in fade-in transition-all">
+                <AlertTriangle size={14} />
+                <span className="text-[10px] font-black uppercase tracking-wider">Cloud Paused (Quota)</span>
+              </div>
+            )}
             
-            {!isOnline && (
+            {(!isOnline || quotaExceeded) && (
               <div className="hidden lg:flex items-center gap-2 px-3 py-1.5 bg-slate-50 text-slate-500 rounded-full border border-slate-100">
                 <Database size={14} />
                 <span className="text-[10px] font-black uppercase tracking-wider">LocalDB Active</span>

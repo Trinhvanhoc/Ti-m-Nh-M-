@@ -12,13 +12,15 @@ import {
   Trash2,
   MessageSquare,
   Smartphone,
-  Check
+  Check,
+  Plus,
+  Loader2
 } from 'lucide-react';
-import { RentalOrder } from '../types';
+import { RentalOrder, Transaction } from '../types';
 import { formatCurrency } from '../lib/utils';
 import { StatusBadge } from './StatusBadge';
 import { sendZaloBill, sendZaloReminder, sendSMS } from '../services/messagingService';
-import { updateOrder } from '../services/mockData';
+import { updateOrder, addTransaction } from '../services/mockData';
 
 interface RentalDetailModalProps {
   isOpen: boolean;
@@ -28,6 +30,9 @@ interface RentalDetailModalProps {
 
 export const RentalDetailModal: React.FC<RentalDetailModalProps> = ({ isOpen, onClose, order }) => {
   const [isEditing, setIsEditing] = useState(false);
+  const [isAddingPayment, setIsAddingPayment] = useState(false);
+  const [paymentData, setPaymentData] = useState({ amount: 0, method: 'Chuyển khoản' as Transaction['method'], type: 'Thu tiền thuê' as Transaction['type'] });
+  const [isSavingPayment, setIsSavingPayment] = useState(false);
   const [editData, setEditData] = useState<Partial<RentalOrder>>({});
   const [showConfirmCancel, setShowConfirmCancel] = useState(false);
 
@@ -35,6 +40,33 @@ export const RentalDetailModal: React.FC<RentalDetailModalProps> = ({ isOpen, on
 
   const handlePrint = () => {
     window.print();
+  };
+
+  const handleAddPayment = async () => {
+    if (paymentData.amount <= 0) return;
+    
+    setIsSavingPayment(true);
+    try {
+      const newTx: Transaction = {
+        id: `TX${Date.now().toString().slice(-6)}`,
+        orderId: order.id,
+        type: paymentData.type,
+        amount: paymentData.amount,
+        method: paymentData.method,
+        category: paymentData.type === 'Thu cọc' ? 'Tiền cọc' : 'Doanh thu thuê',
+        description: `${paymentData.type} đơn hàng ${order.id}`,
+        date: new Date().toLocaleString('vi-VN'),
+        status: 'Thành công'
+      };
+      
+      await addTransaction(newTx);
+      setIsAddingPayment(false);
+      setPaymentData({ amount: 0, method: 'Chuyển khoản', type: 'Thu tiền thuê' });
+    } catch (error) {
+      console.error("Payment add failed:", error);
+    } finally {
+      setIsSavingPayment(false);
+    }
   };
 
   const handleCancelOrder = async () => {
@@ -267,10 +299,79 @@ export const RentalDetailModal: React.FC<RentalDetailModalProps> = ({ isOpen, on
 
           {/* Financial Details */}
           <div className="space-y-4">
-            <h4 className="text-xs font-black text-slate-400 uppercase tracking-widest flex items-center gap-2">
-              <CreditCard size={14} />
-              Chi tiết thanh toán
-            </h4>
+            <div className="flex items-center justify-between">
+              <h4 className="text-xs font-black text-slate-400 uppercase tracking-widest flex items-center gap-2">
+                <CreditCard size={14} />
+                Chi tiết thanh toán
+              </h4>
+              <button 
+                onClick={() => setIsAddingPayment(true)}
+                className="text-[10px] font-bold text-pink-600 hover:text-pink-700 flex items-center gap-1"
+              >
+                <Plus size={12} />
+                Thêm thanh toán
+              </button>
+            </div>
+            
+            {isAddingPayment && (
+              <div className="p-4 bg-pink-50 rounded-2xl border border-pink-100 space-y-4 animate-in slide-in-from-top-2">
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-bold text-pink-600 uppercase">Loại thu</label>
+                    <select 
+                      value={paymentData.type}
+                      onChange={e => setPaymentData({...paymentData, type: e.target.value as Transaction['type']})}
+                      className="w-full px-3 py-2 bg-white border-none rounded-xl text-xs focus:ring-1 focus:ring-pink-500"
+                    >
+                      <option value="Thu cọc">Thu cọc</option>
+                      <option value="Thu tiền thuê">Thu tiền thuê</option>
+                      <option value="Thu phụ thu">Thu phụ thu</option>
+                    </select>
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-bold text-pink-600 uppercase">Hình thức</label>
+                    <select 
+                      value={paymentMethod}
+                      onChange={e => setPaymentData({...paymentData, method: e.target.value as Transaction['method']})}
+                      className="w-full px-3 py-2 bg-white border-none rounded-xl text-xs focus:ring-1 focus:ring-pink-500"
+                    >
+                      <option value="Chuyển khoản">Chuyển khoản</option>
+                      <option value="Tiền mặt">Tiền mặt</option>
+                      <option value="QR Ngân hàng">QR Bank</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[10px] font-bold text-pink-600 uppercase">Số tiền</label>
+                  <div className="relative">
+                    <input 
+                      type="number" 
+                      value={paymentData.amount}
+                      onChange={e => setPaymentData({...paymentData, amount: Number(e.target.value)})}
+                      className="w-full px-3 py-2 bg-white border-none rounded-xl text-sm font-bold focus:ring-1 focus:ring-pink-500"
+                    />
+                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 font-bold">đ</span>
+                  </div>
+                </div>
+                <div className="flex gap-2 pt-2">
+                  <button 
+                    onClick={() => setIsAddingPayment(false)}
+                    className="flex-1 py-2 text-xs font-bold text-slate-500 hover:bg-white rounded-xl transition-all"
+                  >
+                    Hủy
+                  </button>
+                  <button 
+                    onClick={handleAddPayment}
+                    disabled={isSavingPayment || paymentData.amount <= 0}
+                    className="flex-1 py-2 bg-pink-600 text-white rounded-xl text-xs font-bold shadow-sm shadow-pink-200 hover:bg-pink-700 transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+                  >
+                    {isSavingPayment ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />}
+                    Xác nhận thu
+                  </button>
+                </div>
+              </div>
+            )}
+
             <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
               <div className="p-4 space-y-3">
                 <div className="flex justify-between items-center text-sm">
@@ -421,12 +522,21 @@ export const RentalDetailModal: React.FC<RentalDetailModalProps> = ({ isOpen, on
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 italic">
-            <tr>
-              <td className="py-3 text-sm font-bold italic">Áo dài cách tân Cổ Ngọc</td>
-              <td className="py-3 text-center text-xs italic">Hồng / Size M</td>
-              <td className="py-3 text-right text-sm font-bold italic">{formatCurrency(order.rentalTotal)}</td>
-              <td className="py-3 text-right text-sm font-bold italic">{formatCurrency(order.depositTotal)}</td>
-            </tr>
+            {order.items && order.items.length > 0 ? order.items.map((item, idx) => (
+              <tr key={idx}>
+                <td className="py-3 text-sm font-bold italic">{item.name}</td>
+                <td className="py-3 text-center text-xs italic">{item.color} / Size {item.size}</td>
+                <td className="py-3 text-right text-sm font-bold italic">{formatCurrency(item.rentalPrice)}</td>
+                <td className="py-3 text-right text-sm font-bold italic">{formatCurrency(item.deposit)}</td>
+              </tr>
+            )) : (
+              <tr>
+                <td className="py-3 text-sm font-bold italic">Đơn hàng tổng</td>
+                <td className="py-3 text-center text-xs italic">-</td>
+                <td className="py-3 text-right text-sm font-bold italic">{formatCurrency(order.rentalTotal)}</td>
+                <td className="py-3 text-right text-sm font-bold italic">{formatCurrency(order.depositTotal)}</td>
+              </tr>
+            )}
           </tbody>
         </table>
 

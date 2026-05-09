@@ -274,8 +274,8 @@ export const InventoryList: React.FC = () => {
                 sizes: [item.size],
                 type: 'Thuê lẻ'
               };
-              await addProduct(newProduct);
-              product = newProduct;
+              const savedProduct = await addProduct(newProduct);
+              product = savedProduct || newProduct;
             }
 
             // Check if exact SKU (productId, color, size) exists to prevent duplicates

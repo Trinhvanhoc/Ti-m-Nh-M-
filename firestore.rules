@@ -8,28 +8,40 @@ service cloud.firestore {
     function isSignedIn() { return request.auth != null; }
     function isEmailVerified() { return request.auth.token.email_verified == true; }
     
-    // Auth tokens NEVER contain custom claims. Roles are stored in /users/{userId}
+    // Owner bypass - the ultimate source of truth
+    function isOwner() {
+      return isSignedIn() && request.auth.token.email == 'trinhhoc279abc1@gmail.com';
+    }
+    
     function getUserData() { 
       return get(/databases/$(database)/documents/users/$(request.auth.uid)); 
     }
     
     function isStaff() { 
-      return isSignedIn() && isEmailVerified() && 
-             (isInitialAdmin() || (getUserData() != null && (getUserData().data.role == 'staff' || getUserData().data.role == 'admin'))); 
+      return isSignedIn() && (
+        isOwner() || (
+          isEmailVerified() && 
+          exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
+          (getUserData().data.role == 'staff' || getUserData().data.role == 'admin')
+        )
+      );
     }
     
     function isAdmin() { 
-      return isSignedIn() && isEmailVerified() && (isInitialAdmin() || (getUserData() != null && getUserData().data.role == 'admin')); 
-    }
-    
-    // Bootstrap Admin for the developer/owner
-    function isInitialAdmin() { 
-      return request.auth.token.email == 'trinhhoc279abc1@gmail.com'; 
+      return isSignedIn() && (
+        isOwner() || (
+          isEmailVerified() && 
+          exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
+          getUserData().data.role == 'admin'
+        )
+      );
     }
     
     function incoming() { return request.resource.data; }
     function existing() { return resource.data; }
-    function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
+    function isValidId(id) { 
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); 
+    }
 
     // --- COLLECTIONS ---
 
@@ -41,7 +53,7 @@ service cloud.firestore {
                     incoming().uid == userId &&
                     incoming().email == request.auth.token.email &&
                     // Forbid users from setting their own roles unless verified
-                    (incoming().role == 'staff' || (isInitialAdmin() && incoming().role == 'admin')) &&
+                    (incoming().role == 'staff' || (isOwner() && incoming().role == 'admin')) &&
                     incoming().keys().hasAll(['uid', 'email', 'role']) && 
                     incoming().keys().size() >= 3;
       allow update: if isSignedIn() && (
@@ -84,7 +96,14 @@ service cloud.firestore {
              data.deposit is number && data.deposit >= 0 &&
              data.images is list && data.images.size() <= 1000 &&
              (data.images.size() == 0 || data.images[0] is string) &&
-             data.status in ['Đang kinh doanh', 'Ngừng kinh doanh', 'Thanh lý'];
+             data.status in ['Đang kinh doanh', 'Ngừng kinh doanh', 'Thanh lý'] &&
+             data.categoryId is string &&
+             data.gender in ['Nam', 'Nữ', 'Unisex'] &&
+             data.type in ['Thuê lẻ', 'Thuê combo', 'Cả hai'] &&
+             data.colors is list &&
+             data.sizes is list &&
+             data.tags is list &&
+             data.isHot is bool;
     }
 
     // 4. Inventory List
@@ -98,10 +117,14 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
     function isValidInventoryItem(data) {
-      return data.id is string && data.productId is string &&
-             data.sku is string && data.sku.size() > 0 &&
+      return data.id is string && data.id.size() <= 1000 &&
+             data.productId is string && data.productId.size() <= 1000 &&
+             data.sku is string && data.sku.size() > 0 && data.sku.size() <= 1000 &&
+             data.color is string && data.color.size() <= 500 &&
+             data.size is string && data.size.size() <= 500 &&
+             data.quality in ['Mới', 'Tốt', 'Trung bình', 'Cũ', 'Hỏng'] &&
              data.rentalCount is number && data.rentalCount >= 0 &&
-             data.quantity is number && data.quantity >= 1 &&
+             data.quantity is number && data.quantity >= 0 &&
              data.status in ['Sẵn sàng', 'Đã đặt trước', 'Đang cho thuê', 'Quá hạn', 'Đang giặt', 'Bảo trì', 'Thanh lý', 'Hỏng - Loại bỏ', 'Đã thanh lý'];
     }
 
@@ -127,10 +150,13 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
     function isValidOrder(data) {
-      return data.id is string && data.customerId is string &&
-             data.grandTotal is number && data.grandTotal >= 0 &&
-             data.orderDate is string && data.status is string &&
-             data.status.size() <= 50000;
+      return data.get('id', '') is string && 
+             data.get('customerId', '') is string && 
+             data.get('customerName', '') is string && 
+             data.get('customerPhone', '') is string && 
+             data.get('grandTotal', -1) is number && data.get('grandTotal', -1) >= 0 &&
+             data.get('orderDate', '') is string && 
+             data.get('status', '') is string;
     }
 
     // 7. Transactions
@@ -139,7 +165,13 @@ service cloud.firestore {
       allow create: if isStaff() && isValidTransaction(incoming()) && isValidId(transactionId);
     }
     function isValidTransaction(data) {
-      return data.amount is number && data.type in ['Thu thu tiền', 'Hoàn trả cọc', 'Phí đền bù', 'Chi phí khác'];
+      return data.get('id', '') is string && 
+             data.get('amount', -1) is number && data.get('amount', -1) >= 0 &&
+             data.get('type', '') is string &&
+             data.get('method', '') is string &&
+             data.get('category', '') is string &&
+             data.get('status', '') is string &&
+             data.get('date', '') is string;
     }
   }
 }

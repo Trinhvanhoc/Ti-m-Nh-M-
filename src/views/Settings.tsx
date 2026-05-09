@@ -33,8 +33,10 @@ import {
   MOCK_TRANSACTIONS,
   exportAllData,
   importAllData,
-  optimizeStorage
+  optimizeStorage,
+  reconcileInventoryWithProducts
 } from '../services/mockData';
+import { exportToExcel, importFromExcel } from '../services/backupService';
 import { BankSettings } from '../types';
 import { cn } from '../lib/utils';
 import { localDb } from '../services/localDb';
@@ -48,6 +50,9 @@ export const Settings: React.FC = () => {
   const [isRestoring, setIsRestoring] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
   const [isDriveSyncing, setIsDriveSyncing] = useState(false);
+  const [isRestoringExcel, setIsRestoringExcel] = useState(false);
+  const excelInputRef = React.useRef<HTMLInputElement>(null);
+  const [isReconciling, setIsReconciling] = useState(false);
   const [driveBackups, setDriveBackups] = useState<DriveBackupInfo[]>([]);
   const [showSuccess, setShowSuccess] = useState(false);
   const [activeTab, setActiveTab] = useState<'bank' | 'system'>('bank');
@@ -497,6 +502,21 @@ export const Settings: React.FC = () => {
                             <RefreshCw size={14} />
                             Dọn dẹp & Tối ưu dung lượng
                           </button>
+                          
+                          <button 
+                            onClick={async () => {
+                              setIsReconciling(true);
+                              const result = await reconcileInventoryWithProducts();
+                              setIsReconciling(false);
+                              fetchStorageStats();
+                              alert(`Đồng bộ thành công! Đã tạo ${result.createdCount} mã kho mới và xóa ${result.deletedCount} mã rác.`);
+                            }}
+                            disabled={isReconciling}
+                            className="w-full py-3 bg-pink-600 text-white rounded-2xl text-xs font-bold hover:bg-pink-700 transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+                          >
+                            {isReconciling ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
+                            Kiểm tra & Đồng bộ Kho hàng
+                          </button>
                           <p className="text-[10px] text-slate-400 text-center italic">
                             Hành động này sẽ chuyển đổi dữ liệu cũ sang định dạng nén và loại bỏ các thành phần rườm rà không cần thiết.
                           </p>
@@ -589,14 +609,78 @@ export const Settings: React.FC = () => {
                           <Download size={18} />
                           <h4 className="font-bold">Sao lưu bằng tay</h4>
                         </div>
-                        <p className="text-xs text-indigo-700">Tải toàn bộ dữ liệu của hệ thống về máy tính dưới định dạng tệp JSON để lưu trữ an toàn.</p>
+                        <p className="text-xs text-indigo-700">Tải toàn bộ dữ liệu của hệ thống về máy tính dưới định dạng tệp .xlsx hoặc .json để lưu trữ an toàn.</p>
                       </div>
-                      <button 
-                        onClick={() => exportAllData()}
-                        className="w-full py-2.5 bg-white border border-indigo-200 text-indigo-600 rounded-xl text-xs font-bold hover:bg-indigo-600 hover:text-white transition-all shadow-sm"
-                      >
-                        Tải bản sao lưu (.json)
-                      </button>
+                      <div className="grid grid-cols-2 gap-3">
+                        <button 
+                          onClick={async () => {
+                            try {
+                              await exportToExcel();
+                            } catch (error) {
+                              const errorMessage = error instanceof Error ? error.message : "Đã xảy ra lỗi không xác định.";
+                              alert(errorMessage);
+                            }
+                          }}
+                          className="py-2.5 bg-indigo-600 text-white rounded-xl text-xs font-bold hover:bg-indigo-700 transition-all shadow-md shadow-indigo-100 flex items-center justify-center gap-2"
+                        >
+                          <Database size={14} />
+                          Tải .xlsx (Excel)
+                        </button>
+                        <button 
+                          onClick={() => exportAllData()}
+                          className="py-2.5 bg-white border border-indigo-200 text-indigo-600 rounded-xl text-xs font-bold hover:bg-slate-50 transition-all font-mono"
+                        >
+                           Tải .json
+                        </button>
+                      </div>
+
+                      <div className="pt-2">
+                        <input
+                          type="file"
+                          ref={excelInputRef}
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            
+                            if (confirm('Bạn có chắc chắn muốn khôi phục toàn bộ dữ liệu và hệ thống từ bản sao lưu này? Lưu ý: Hành động này sẽ ghi đè dữ liệu hiện tại.')) {
+                              setIsRestoringExcel(true);
+                              try {
+                                const result = await importFromExcel(file);
+                                alert(result.message);
+                                window.location.reload();
+                              } catch (err) {
+                                const errorMessage = err instanceof Error ? err.message : "Đã xảy ra lỗi không xác định.";
+                                alert(errorMessage);
+                              } finally {
+                                setIsRestoringExcel(false);
+                                if (excelInputRef.current) excelInputRef.current.value = '';
+                              }
+                            }
+                          }}
+                          accept=".xlsx"
+                          className="hidden"
+                        />
+                        <button 
+                          onClick={() => excelInputRef.current?.click()}
+                          disabled={isRestoringExcel}
+                          className="w-full py-2.5 bg-white border-2 border-dashed border-indigo-200 text-indigo-600 rounded-xl text-xs font-black uppercase tracking-wider hover:border-indigo-600 hover:bg-indigo-50 transition-all flex items-center justify-center gap-2"
+                        >
+                          {isRestoringExcel ? (
+                            <>
+                              <Loader2 size={14} className="animate-spin" />
+                              Đang khôi phục...
+                            </>
+                          ) : (
+                            <>
+                              <Upload size={14} />
+                              Khôi phục từ tệp (.xlsx)
+                            </>
+                          )}
+                        </button>
+                        <p className="mt-2 text-[10px] text-slate-400 italic text-center">
+                          Sử dụng bản sao lưu .xlsx để khôi phục cả dữ liệu và mã nguồn hệ thống.
+                        </p>
+                      </div>
                     </div>
 
                     <div className="p-6 bg-slate-50 rounded-2xl border border-slate-100 flex flex-col justify-between gap-4">

@@ -11,9 +11,11 @@ import {
   ChevronRight,
   Layers,
   Users,
-  Upload
+  Upload,
+  AlertCircle,
+  Hash
 } from 'lucide-react';
-import { MOCK_CATEGORIES, updateProduct } from '../services/mockData';
+import { MOCK_CATEGORIES, updateProduct, getProductStock, updateProductStock } from '../services/mockData';
 import { cn } from '../lib/utils';
 import { Product } from '../types';
 
@@ -35,6 +37,8 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
   const [previewImage, setPreviewImage] = useState<string | null>(product?.images[0] || null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   
+  const [error, setError] = useState<string | null>(null);
+  
   const productCategory = MOCK_CATEGORIES.find(c => c.id === product?.categoryId);
   
   const [formData, setFormData] = useState({
@@ -50,7 +54,8 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
     deposit: product?.deposit.toString() || '',
     type: product?.type || 'Cả hai',
     description: product?.description || '',
-    status: product?.status || 'Đang kinh doanh'
+    status: product?.status || 'Đang kinh doanh',
+    totalStock: product ? getProductStock(product.id).toString() : '0'
   });
 
   if (!isOpen || !product) return null;
@@ -58,9 +63,43 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
+      if (file.size > 5 * 1024 * 1024) {
+        setError("Kích thước ảnh quá lớn (tối đa 5MB). Vui lòng chọn ảnh khác.");
+        return;
+      }
+
       const reader = new FileReader();
       reader.onloadend = () => {
-        setPreviewImage(reader.result as string);
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          const MAX_WIDTH = 800;
+          const MAX_HEIGHT = 800;
+          let width = img.width;
+          let height = img.height;
+
+          if (width > height) {
+            if (width > MAX_WIDTH) {
+              height *= MAX_WIDTH / width;
+              width = MAX_WIDTH;
+            }
+          } else {
+            if (height > MAX_HEIGHT) {
+              width *= MAX_HEIGHT / height;
+              height = MAX_HEIGHT;
+            }
+          }
+
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          ctx?.drawImage(img, 0, 0, width, height);
+
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.7);
+          setPreviewImage(dataUrl);
+          setError(null);
+        };
+        img.src = reader.result as string;
       };
       reader.readAsDataURL(file);
     }
@@ -89,6 +128,12 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
 
     await updateProduct(updatedProduct);
     
+    // Sync manual stock adjustment
+    const manualStock = parseInt(formData.totalStock);
+    if (!isNaN(manualStock)) {
+      await updateProductStock(updatedProduct.id, manualStock);
+    }
+    
     setIsSaving(false);
     setShowSuccess(true);
     setTimeout(() => {
@@ -108,6 +153,13 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
           <div className="absolute top-6 right-6 z-[120] bg-emerald-500 text-white px-6 py-3 rounded-2xl shadow-lg shadow-emerald-200 flex items-center gap-3 animate-in slide-in-from-right-8 duration-300">
             <CheckCircle2 size={20} />
             <span className="font-bold text-sm">Cập nhật thành công!</span>
+          </div>
+        )}
+
+        {error && (
+          <div className="mx-8 mt-6 p-4 bg-rose-50 text-rose-600 rounded-2xl flex items-center gap-3 border border-rose-100 animate-in slide-in-from-top-4 duration-300">
+            <AlertCircle size={20} className="shrink-0" />
+            <p className="text-xs font-bold leading-tight">{error}</p>
           </div>
         )}
 
@@ -258,6 +310,25 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
                     className="w-full pl-10 pr-4 py-3 bg-slate-50 border-none rounded-xl text-sm focus:ring-2 focus:ring-pink-500 transition-all"
                   />
                 </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Tổng số lượng (Kho)</label>
+                <div className="relative">
+                  <Hash className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
+                  <input 
+                    type="number" 
+                    value={formData.totalStock}
+                    onChange={(e) => setFormData({...formData, totalStock: e.target.value})}
+                    placeholder="Số lượng trong kho..."
+                    className="w-full pl-10 pr-4 py-3 bg-white border-2 border-slate-100 rounded-xl text-sm font-bold text-slate-900 focus:ring-2 focus:ring-pink-500 transition-all"
+                  />
+                  <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1 opacity-50 group-hover:opacity-100 transition-opacity">
+                    <AlertCircle size={14} className="text-slate-400" />
+                    <span className="text-[8px] font-bold uppercase text-slate-400">Tự động đồng bộ</span>
+                  </div>
+                </div>
+                <p className="text-[10px] text-slate-400 font-medium">Thay đổi này sẽ tự động cập nhật vào Kho hàng.</p>
               </div>
 
               <div className="space-y-1.5">
